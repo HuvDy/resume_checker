@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Resume Checker & ATS Scanner | Free Instant Feedback</title>
+    <meta name="description" content="AI-powered Resume Checker and ATS scanner. Upload your PDF resume to get instant ATS scores, keyword analysis, formatting feedback, and actionable improvements.">
+    <meta name="keywords" content="Resume Checker, AI Resume Scanner, ATS Resume Checker, Resume Score, Resume Feedback, Free ATS Scanner">
+    <meta name="author" content="HuvDy">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- PDF.js CDN for Client-side PDF Parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <!-- Main Stylesheet -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Background Gradient Glow -->
+    <div class="bg-glow"></div>
+
+    <!-- Navigation Header -->
+    <header class="header">
+        <div class="container nav-container">
+            <a href="#" class="brand">
+                <div class="brand-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+                <div class="brand-text">
+                    <span class="brand-name">ResumeAI <span class="badge-tag">Pro</span></span>
+                    <span class="brand-sub">Smart ATS Scanner & Optimizer</span>
+                </div>
+            </a>
+
+            <div class="nav-actions">
+                <div id="rate-limit-pill" class="limit-pill" title="Daily Scan Limit Status">
+                    <i class="fa-solid fa-circle-bolt"></i>
+                    <span id="limit-text">1 Daily Scan Available</span>
+                </div>
+
+                <button id="theme-toggle" class="icon-btn" title="Toggle Light/Dark Theme">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+
+                <button id="btn-open-settings" class="icon-btn" title="AI Settings & API Key">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Application Container -->
+    <main class="main-content container">
+
+        <!-- Hero Banner -->
+        <section class="hero-banner">
+            <h1 class="hero-title">
+                Get Your Resume <span class="gradient-text">ATS-Scored</span> & AI-Optimized
+            </h1>
+            <p class="hero-desc">
+                Upload your PDF resume to receive an instant 0–100% ATS Compatibility Score, keyword gap analysis, section-by-section audit, and actionable bullet point rewrites.
+            </p>
+        </section>
+
+        <!-- Daily Limit Alert Banner (Hidden by default until limit reached) -->
+        <div id="limit-banner" class="limit-alert-banner glass-card" style="display: none;">
+            <div class="alert-icon"><i class="fa-solid fa-clock text-amber"></i></div>
+            <div class="alert-content">
+                <h3>Daily Scan Limit Reached (1 Attempt / Day)</h3>
+                <p>You have used your 1 free AI resume analysis for today. Your free scan resets in <strong id="countdown-timer" class="text-accent">23h 59m 59s</strong>.</p>
+                <div class="alert-actions">
+                    <button id="btn-dev-reset" class="btn btn-xs btn-outline">
+                        <i class="fa-solid fa-rotate-left"></i> Reset Limit for Testing
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Resume Upload Section -->
+        <section class="upload-section" id="upload-section">
+            <div class="upload-card glass-card">
+
+                <!-- Job Target Selector Optional -->
+                <div class="job-target-bar">
+                    <div class="target-input-group">
+                        <label for="job-category"><i class="fa-solid fa-briefcase text-accent"></i> Target Role Category:</label>
+                        <select id="job-category">
+                            <option value="tech">Software Engineering & Technology</option>
+                            <option value="research">Academic, PhD & R&D Research</option>
+                            <option value="data">Data Science & AI / ML</option>
+                            <option value="hardware">Embedded Systems & Hardware Engineering</option>
+                            <option value="product">Product & Project Management</option>
+                            <option value="general" selected>General Professional Resume</option>
+                        </select>
+                    </div>
+
+                    <div class="target-input-group">
+                        <label for="job-desc-toggle"><i class="fa-solid fa-file-contract text-accent"></i> Target Job Description (Optional):</label>
+                        <button id="job-desc-toggle" class="btn btn-xs btn-outline">
+                            <i class="fa-solid fa-plus"></i> Add Job Description
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Job Description Collapsible Box -->
+                <div id="job-desc-container" class="job-desc-box" style="display: none;">
+                    <textarea id="job-description-text" rows="3" placeholder="Paste the target job description here to get a customized keyword match score..."></textarea>
+                </div>
+
+                <!-- Dropzone Box -->
+                <div id="dropzone" class="dropzone-box">
+                    <input type="file" id="file-input" accept=".pdf,.txt" class="file-input-hidden">
+                    <div class="dropzone-content">
+                        <div class="dropzone-icon">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <h3>Drag & Drop your Resume PDF here</h3>
+                        <p class="text-muted">Supports <strong>PDF</strong> files up to 10MB • Fast & Confidential</p>
+
+                        <div class="or-divider"><span>OR</span></div>
+
+                        <div class="dropzone-buttons">
+                            <button id="btn-browse" class="btn btn-primary btn-glow">
+                                <i class="fa-solid fa-folder-open"></i> Browse PDF File
+                            </button>
+                            <button id="btn-sample-resume" class="btn btn-secondary">
+                                <i class="fa-solid fa-vial"></i> Load Sample Resume
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selected File Display Card -->
+                <div id="selected-file-card" class="file-card" style="display: none;">
+                    <div class="file-info">
+                        <i class="fa-solid fa-file-pdf file-icon"></i>
+                        <div>
+                            <h4 id="file-name">resume.pdf</h4>
+                            <p id="file-size" class="text-muted">1.2 MB • Ready for AI Analysis</p>
+                        </div>
+                    </div>
+                    <div class="file-actions">
+                        <button id="btn-remove-file" class="btn btn-xs btn-outline danger" title="Remove File"><i class="fa-solid fa-trash"></i></button>
+                        <button id="btn-analyze" class="btn btn-primary btn-glow">
+                            <i class="fa-solid fa-bolt"></i> Analyze Resume Now (1 Free Scan)
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Loading & Progress Screen -->
+        <section id="loading-section" class="loading-section glass-card" style="display: none;">
+            <div class="spinner-container">
+                <div class="pulse-ring"></div>
+                <i class="fa-solid fa-brain spinner-icon"></i>
+            </div>
+            <h3 id="loading-status-text">Parsing PDF & Extracting Text...</h3>
+            <p class="text-muted">AI engine is auditing ATS keywords, impact metrics, formatting, and grammar...</p>
+            <div class="progress-bar-bg">
+                <div id="loading-progress" class="progress-bar-fill"></div>
+            </div>
+        </section>
+
+        <!-- Results & Analysis Report Section -->
+        <section id="results-section" class="results-section" style="display: none;">
+
+            <!-- Results Top Header Bar -->
+            <div class="results-header-card glass-card">
+                <div class="results-header-grid">
+                    
+                    <!-- Score Meter Circle -->
+                    <div class="score-circle-wrapper">
+                        <div class="score-radial" id="score-radial">
+                            <svg viewBox="0 0 120 120" class="radial-svg">
+                                <circle cx="60" cy="60" r="52" class="radial-bg"></circle>
+                                <circle cx="60" cy="60" r="52" id="radial-bar" class="radial-progress"></circle>
+                            </svg>
+                            <div class="score-value-container">
+                                <span id="score-number" class="score-number">0</span>
+                                <span class="score-max">/ 100</span>
+                            </div>
+                        </div>
+                        <div class="score-label">
+                            <span id="score-grade-badge" class="badge-grade">Grade B+</span>
+                            <p id="score-verdict" class="text-muted">Strong ATS Profile</p>
+                        </div>
+                    </div>
+
+                    <!-- Summary Stat Breakdown Grid -->
+                    <div class="results-quick-stats">
+                        <div class="qstat-box">
+                            <span class="qstat-icon text-cyan"><i class="fa-solid fa-key"></i></span>
+                            <div>
+                                <span id="qstat-keywords" class="qstat-val">78%</span>
+                                <span class="qstat-lbl">Keyword Match</span>
+                            </div>
+                        </div>
+                        <div class="qstat-box">
+                            <span class="qstat-icon text-amber"><i class="fa-solid fa-bullseye"></i></span>
+                            <div>
+                                <span id="qstat-impact" class="qstat-val">82%</span>
+                                <span class="qstat-lbl">Impact & Action Verbs</span>
+                            </div>
+                        </div>
+                        <div class="qstat-box">
+                            <span class="qstat-icon text-emerald"><i class="fa-solid fa-list-check"></i></span>
+                            <div>
+                                <span id="qstat-completeness" class="qstat-val">90%</span>
+                                <span class="qstat-lbl">Section Completeness</span>
+                            </div>
+                        </div>
+                        <div class="qstat-box">
+                            <span class="qstat-icon text-indigo"><i class="fa-solid fa-shield-halved"></i></span>
+                            <div>
+                                <span id="qstat-ats-parse" class="qstat-val">95%</span>
+                                <span class="qstat-lbl">ATS Parseability</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="report-actions-bar">
+                    <button id="btn-export-pdf" class="btn btn-sm btn-outline">
+                        <i class="fa-solid fa-file-pdf"></i> Export PDF Report
+                    </button>
+                    <button id="btn-rescan-new" class="btn btn-sm btn-secondary">
+                        <i class="fa-solid fa-arrows-rotate"></i> Analyze Another Resume
+                    </button>
+                </div>
+            </div>
+
+            <!-- Detailed Analysis Tabs & Content -->
+            <div class="results-detail-grid">
+                
+                <!-- Main Tabbed Panel -->
+                <div class="tabs-card glass-card">
+                    <div class="tab-header">
+                        <button class="tab-btn active" data-tab="tab-overview"><i class="fa-solid fa-chart-pie"></i> Executive Audit</button>
+                        <button class="tab-btn" data-tab="tab-keywords"><i class="fa-solid fa-tags"></i> Keywords & Action Verbs</button>
+                        <button class="tab-btn" data-tab="tab-sections"><i class="fa-solid fa-layer-group"></i> Section Breakdown</button>
+                        <button class="tab-btn" data-tab="tab-improvements"><i class="fa-solid fa-lightbulb"></i> Recommended Rewrites</button>
+                    </div>
+
+                    <!-- Tab 1: Executive Audit -->
+                    <div id="tab-overview" class="tab-content active">
+                        <h3><i class="fa-solid fa-magnifying-glass-chart text-accent"></i> Executive Resume Audit</h3>
+                        <p id="audit-summary-text" class="audit-lead">
+                            Your resume demonstrates solid technical experience and clear formatting. Adding more quantified metric results ($ %, \$, \text{X}\times$) will boost your overall ATS ranking.
+                        </p>
+
+                        <div class="audit-columns">
+                            <!-- Strengths Column -->
+                            <div class="audit-col strengths-col">
+                                <h4><i class="fa-solid fa-circle-check text-emerald"></i> Key Strengths</h4>
+                                <ul id="list-strengths" class="audit-list">
+                                    <!-- Injected via JS -->
+                                </ul>
+                            </div>
+
+                            <!-- Weaknesses Column -->
+                            <div class="audit-col weaknesses-col">
+                                <h4><i class="fa-solid fa-triangle-exclamation text-amber"></i> Critical Areas to Fix</h4>
+                                <ul id="list-weaknesses" class="audit-list">
+                                    <!-- Injected via JS -->
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Keywords & Action Verbs -->
+                    <div id="tab-keywords" class="tab-content">
+                        <h3><i class="fa-solid fa-key text-accent"></i> ATS Keyword Analysis</h3>
+                        <p class="text-muted">ATS software filters resumes based on industry power keywords and strong action verbs.</p>
+
+                        <div class="keywords-box">
+                            <h4>Found Industry Keywords (<span id="found-keywords-count">0</span>)</h4>
+                            <div id="found-keywords-chips" class="chips-grid">
+                                <!-- Injected via JS -->
+                            </div>
+                        </div>
+
+                        <div class="keywords-box margin-top">
+                            <h4>Missing Recommended Keywords (<span id="missing-keywords-count">0</span>)</h4>
+                            <div id="missing-keywords-chips" class="chips-grid missing-chips">
+                                <!-- Injected via JS -->
+                            </div>
+                        </div>
+
+                        <div class="keywords-box margin-top">
+                            <h4>Strong Action Verbs Audit</h4>
+                            <div id="action-verbs-chips" class="chips-grid">
+                                <!-- Injected via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Section Breakdown -->
+                    <div id="tab-sections" class="tab-content">
+                        <h3><i class="fa-solid fa-list-check text-accent"></i> Section-by-Section Quality Audit</h3>
+                        <div id="sections-breakdown-list" class="sections-list">
+                            <!-- Injected via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Tab 4: Recommended Rewrites -->
+                    <div id="tab-improvements" class="tab-content">
+                        <h3><i class="fa-solid fa-wand-magic-sparkles text-accent"></i> High-Impact Bullet Point Rewrites</h3>
+                        <p class="text-muted">AI-suggested improvements to convert passive experience bullet points into high-impact metric statements.</p>
+                        
+                        <div id="bullet-rewrites-container" class="rewrites-list">
+                            <!-- Injected via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sidebar Interactive AI Assistant -->
+                <div class="ai-assistant-card glass-card">
+                    <div class="assistant-header">
+                        <i class="fa-solid fa-robot assistant-icon"></i>
+                        <div>
+                            <h4>AI Resume Assistant</h4>
+                            <p class="text-muted"><small>Ask questions or get bullet point help</small></p>
+                        </div>
+                    </div>
+
+                    <div id="chat-messages" class="chat-messages-box">
+                        <div class="chat-msg bot-msg">
+                            Hi! I've analyzed your resume. Ask me any question like <em>"How can I rewrite my summary?"</em> or <em>"What skills am I missing for senior roles?"</em>
+                        </div>
+                    </div>
+
+                    <form id="chat-form" class="chat-form">
+                        <input type="text" id="chat-input" placeholder="Ask AI assistant a question..." required>
+                        <button type="submit" class="btn btn-sm btn-primary"><i class="fa-solid fa-paper-plane"></i></button>
+                    </form>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container footer-container">
+            <div class="footer-brand">
+                <h3>ResumeAI Pro</h3>
+                <p>AI Resume Checker & ATS Compatibility Scanner</p>
+            </div>
+            <div class="footer-copy">
+                <p>&copy; 2026 HuvDy. Built with AI & Client-Side Privacy.</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Settings & API Key Modal -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-content glass-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-gear"></i> AI Engine Settings</h3>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">ResumeAI includes a built-in free AI heuristic scoring engine out-of-the-box. Optionally, you can connect your Google Gemini API key for advanced generative recommendations.</p>
+
+                <div class="form-group">
+                    <label for="api-key-input">Google Gemini API Key (Optional)</label>
+                    <input type="password" id="api-key-input" placeholder="AIzaSy...">
+                    <small class="text-muted">Your key is stored locally in your browser and never sent to external servers.</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="ai-mode-select">Analysis Mode</label>
+                    <select id="ai-mode-select">
+                        <option value="smart">Smart Hybrid AI Engine (Built-in + Instant)</option>
+                        <option value="gemini">Google Gemini 1.5 Flash (Requires API Key)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-save-settings" class="btn btn-sm btn-primary">
+                    <i class="fa-solid fa-check"></i> Save Settings
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application JavaScript Logic -->
+    <script src="app.js"></script>
+</body>
+</html>
