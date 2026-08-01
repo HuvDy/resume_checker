@@ -38,9 +38,31 @@
             </a>
 
             <div class="nav-actions">
-                <div id="rate-limit-pill" class="limit-pill" title="Daily Scan Limit Status">
-                    <i class="fa-solid fa-circle-bolt"></i>
-                    <span id="limit-text">1 Daily Scan Available</span>
+                <!-- Credits Badge Display -->
+                <div id="credit-badge" class="limit-pill" title="Scan Credits Remaining">
+                    <i class="fa-solid fa-coins text-amber"></i>
+                    <span id="credit-count-text">1 / 1 Credit (Guest)</span>
+                </div>
+
+                <!-- Guest Actions (Sign In / Sign Up) -->
+                <div id="guest-nav-actions" class="auth-btn-group">
+                    <button id="btn-open-login" class="btn btn-xs btn-outline">
+                        <i class="fa-solid fa-right-to-bracket"></i> Log In
+                    </button>
+                    <button id="btn-open-signup" class="btn btn-xs btn-primary btn-glow">
+                        <i class="fa-solid fa-gift"></i> Get 10 Free Credits
+                    </button>
+                </div>
+
+                <!-- Logged In User Actions -->
+                <div id="user-nav-actions" class="user-profile-menu" style="display: none;">
+                    <div class="user-chip">
+                        <i class="fa-solid fa-circle-user user-avatar-icon"></i>
+                        <span id="user-display-name">John Doe</span>
+                    </div>
+                    <button id="btn-logout" class="btn btn-xs btn-outline danger" title="Log Out">
+                        <i class="fa-solid fa-arrow-right-from-bracket"></i> Log Out
+                    </button>
                 </div>
 
                 <button id="theme-toggle" class="icon-btn" title="Toggle Light/Dark Theme">
@@ -67,15 +89,30 @@
             </p>
         </section>
 
-        <!-- Daily Limit Alert Banner (Hidden by default until limit reached) -->
+        <!-- Guest 10-Credits Bonus Promo Banner (Visible to Guests) -->
+        <div id="guest-promo-banner" class="promo-banner glass-card">
+            <div class="promo-content">
+                <div class="promo-badge"><i class="fa-solid fa-gift"></i> Special Offer</div>
+                <h3>Create a Free Account & Get <span class="gradient-text">10 Scan Credits</span> Instantly!</h3>
+                <p>Guests receive <strong>1 scan/day</strong>. Sign up in 10 seconds to unlock <strong>10 full credits</strong> and detailed AI rewrites.</p>
+            </div>
+            <button id="btn-promo-signup" class="btn btn-primary btn-glow">
+                <i class="fa-solid fa-user-plus"></i> Claim 10 Free Credits Now
+            </button>
+        </div>
+
+        <!-- Daily / Credit Limit Alert Banner (Hidden by default) -->
         <div id="limit-banner" class="limit-alert-banner glass-card" style="display: none;">
-            <div class="alert-icon"><i class="fa-solid fa-clock text-amber"></i></div>
+            <div class="alert-icon"><i class="fa-solid fa-triangle-exclamation text-amber"></i></div>
             <div class="alert-content">
-                <h3>Daily Scan Limit Reached (1 Attempt / Day)</h3>
-                <p>You have used your 1 free AI resume analysis for today. Your free scan resets in <strong id="countdown-timer" class="text-accent">23h 59m 59s</strong>.</p>
+                <h3 id="limit-banner-title">Out of Scan Credits</h3>
+                <p id="limit-banner-desc">You have used your 1 Guest scan credit for today. Create a free account to get 10 credits!</p>
                 <div class="alert-actions">
+                    <button id="btn-banner-action" class="btn btn-xs btn-primary btn-glow">
+                        <i class="fa-solid fa-user-plus"></i> Create Account for 10 Credits
+                    </button>
                     <button id="btn-dev-reset" class="btn btn-xs btn-outline">
-                        <i class="fa-solid fa-rotate-left"></i> Reset Limit for Testing
+                        <i class="fa-solid fa-rotate-left"></i> Reset Credits for Testing
                     </button>
                 </div>
             </div>
@@ -147,7 +184,7 @@
                     <div class="file-actions">
                         <button id="btn-remove-file" class="btn btn-xs btn-outline danger" title="Remove File"><i class="fa-solid fa-trash"></i></button>
                         <button id="btn-analyze" class="btn btn-primary btn-glow">
-                            <i class="fa-solid fa-bolt"></i> Analyze Resume Now (1 Free Scan)
+                            <i class="fa-solid fa-bolt"></i> Analyze Resume (-1 Credit)
                         </button>
                     </div>
                 </div>
@@ -360,6 +397,68 @@
         </div>
     </footer>
 
+    <!-- User Authentication Modal (Log In / Sign Up) -->
+    <div id="auth-modal" class="modal">
+        <div class="modal-content glass-card auth-modal-content">
+            <div class="modal-header">
+                <h3 id="auth-modal-title"><i class="fa-solid fa-user-shield text-accent"></i> Account Access</h3>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+
+                <!-- Auth Mode Tabs -->
+                <div class="auth-tabs">
+                    <button id="tab-auth-signup" class="auth-tab-btn active">
+                        <i class="fa-solid fa-gift"></i> Create Account (10 Credits)
+                    </button>
+                    <button id="tab-auth-login" class="auth-tab-btn">
+                        <i class="fa-solid fa-right-to-bracket"></i> Log In
+                    </button>
+                </div>
+
+                <!-- Sign Up Form -->
+                <form id="signup-form" class="auth-form active">
+                    <div class="bonus-callout">
+                        <i class="fa-solid fa-coins text-amber"></i>
+                        <span>Create your free account today and get <strong>10 Full Scan Credits</strong> instantly!</span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="signup-name">Full Name</label>
+                        <input type="text" id="signup-name" placeholder="John Doe" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-email">Email Address</label>
+                        <input type="email" id="signup-email" placeholder="john.doe@example.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-password">Password</label>
+                        <input type="password" id="signup-password" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block btn-glow">
+                        <i class="fa-solid fa-user-plus"></i> Create Account & Claim 10 Credits
+                    </button>
+                </form>
+
+                <!-- Log In Form -->
+                <form id="login-form" class="auth-form">
+                    <div class="form-group">
+                        <label for="login-email">Email Address</label>
+                        <input type="email" id="login-email" placeholder="john.doe@example.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="login-password">Password</label>
+                        <input type="password" id="login-password" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block btn-glow">
+                        <i class="fa-solid fa-right-to-bracket"></i> Log In to Your Account
+                    </button>
+                </form>
+
+            </div>
+        </div>
+    </div>
+
     <!-- Settings & API Key Modal -->
     <div id="settings-modal" class="modal">
         <div class="modal-content glass-card">
@@ -391,6 +490,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
 
     <!-- Application JavaScript Logic -->
     <script src="app.js"></script>

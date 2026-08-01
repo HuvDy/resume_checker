@@ -4,7 +4,7 @@
 
 document.addEventListener('DOMContentLoaded', () => {
     initTheme();
-    initRateLimiter();
+    initAccountSystem();
     initFileUpload();
     initSettingsModal();
     initTabs();
@@ -13,16 +13,25 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* --------------------------------------------------------------------------
-   1. Global State & Dictionary Assets
+   1. Global State & Dictionaries
    -------------------------------------------------------------------------- */
 let currentParsedText = "";
 let currentFileName = "";
 let lastAnalysisResult = null;
 
-// Industry Keyword Dictionaries
+// User Account State
+let currentUser = {
+    name: "Guest User",
+    email: "",
+    credits: 1,
+    maxCredits: 1,
+    isLoggedIn: false
+};
+
+// Dictionaries
 const KEYWORD_DICT = {
     tech: ["JavaScript", "Python", "React", "Node.js", "TypeScript", "REST API", "Git", "Docker", "AWS", "SQL", "CI/CD", "System Design", "Agile", "Kubernetes", "Microservices"],
-    research: ["Microfabrication", "MEMS", "Cleanroom", "Photolithography", "Sputtering", "FE-SEM", "XRD", "Data Analysis", "LaTeX", "MATLAB", "Thin-Film", "Characterization", "IEEE", "Journal Publications"],
+    research: ["Microfabrication", "MEMS", "Mass Flow Controller", "Cleanroom", "Photolithography", "Sputtering", "FE-SEM", "XRD", "Data Analysis", "LaTeX", "MATLAB", "Thin-Film", "Characterization", "IEEE", "Journal Publications"],
     data: ["Python", "Machine Learning", "PyTorch", "TensorFlow", "SQL", "Pandas", "NumPy", "Scikit-Learn", "Data Visualization", "Big Data", "Spark", "Deep Learning", "NLP"],
     hardware: ["Embedded C", "C++", "STM32", "ARM Cortex", "PCB Design", "Altium", "CAN Bus", "UDS Protocol", "SPI/I2C", "RTOS", "Verilog", "Microcontrollers", "Oscilloscope"],
     product: ["Product Roadmap", "User Stories", "Agile", "Scrum", "KPIs", "A/B Testing", "Stakeholder Management", "Jira", "Market Research", "Product Analytics"],
@@ -36,85 +45,228 @@ const ACTION_VERBS = [
 ];
 
 /* --------------------------------------------------------------------------
-   2. Daily Rate Limiter (1 Attempt per 24 Hours)
+   2. User Account & Credits System
    -------------------------------------------------------------------------- */
-function initRateLimiter() {
-    updateRateLimitUI();
+function initAccountSystem() {
+    loadUserSession();
+    updateAccountUI();
+    initAuthModal();
 
     const devResetBtn = document.getElementById('btn-dev-reset');
     if (devResetBtn) {
         devResetBtn.addEventListener('click', () => {
-            localStorage.removeItem('resume_last_scan_time');
-            updateRateLimitUI();
-            alert('Daily attempt limit reset! You can now run a new scan.');
+            currentUser.credits = currentUser.isLoggedIn ? 10 : 1;
+            saveUserSession();
+            updateAccountUI();
+            showToast('Credits reset for testing!');
         });
     }
 
-    // Live Countdown Timer
-    setInterval(updateCountdown, 1000);
+    const logoutBtn = document.getElementById('btn-logout');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+            logoutUser();
+        });
+    }
 }
 
-function getRemainingCooldownMs() {
-    const lastScanTime = localStorage.getItem('resume_last_scan_time');
-    if (!lastScanTime) return 0;
-
-    const cooldownPeriodMs = 24 * 60 * 60 * 1000; // 24 hours
-    const elapsed = Date.now() - parseInt(lastScanTime);
-    const remaining = cooldownPeriodMs - elapsed;
-
-    return remaining > 0 ? remaining : 0;
-}
-
-function updateRateLimitUI() {
-    const remainingMs = getRemainingCooldownMs();
-    const limitPill = document.getElementById('rate-limit-pill');
-    const limitText = document.getElementById('limit-text');
-    const limitBanner = document.getElementById('limit-banner');
-    const btnAnalyze = document.getElementById('btn-analyze');
-
-    if (remainingMs > 0) {
-        if (limitPill) {
-            limitPill.className = 'limit-pill exceeded';
-            limitText.textContent = '0 Daily Scans Left';
-        }
-        if (limitBanner) limitBanner.style.display = 'flex';
-        if (btnAnalyze) {
-            btnAnalyze.disabled = true;
-            btnAnalyze.innerHTML = '<i class="fa-solid fa-lock"></i> Daily Limit Reached';
-        }
-    } else {
-        if (limitPill) {
-            limitPill.className = 'limit-pill';
-            limitText.textContent = '1 Daily Scan Available';
-        }
-        if (limitBanner) limitBanner.style.display = 'none';
-        if (btnAnalyze) {
-            btnAnalyze.disabled = false;
-            btnAnalyze.innerHTML = '<i class="fa-solid fa-bolt"></i> Analyze Resume Now (1 Free Scan)';
+function loadUserSession() {
+    const saved = localStorage.getItem('resume_user_account');
+    if (saved) {
+        try {
+            currentUser = JSON.parse(saved);
+        } catch (e) {
+            console.error("Session parse error", e);
         }
     }
 }
 
-function updateCountdown() {
-    const remainingMs = getRemainingCooldownMs();
-    const countdownEl = document.getElementById('countdown-timer');
-    if (!countdownEl || remainingMs <= 0) return;
-
-    const totalSeconds = Math.floor(remainingMs / 1000);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    countdownEl.textContent = `${hours}h ${minutes}m ${seconds}s`;
+function saveUserSession() {
+    localStorage.setItem('resume_user_account', JSON.stringify(currentUser));
 }
 
-function recordScanAttempt() {
-    localStorage.setItem('resume_last_scan_time', Date.now().toString());
-    updateRateLimitUI();
+function updateAccountUI() {
+    const creditCountText = document.getElementById('credit-count-text');
+    const creditBadge = document.getElementById('credit-badge');
+    const guestNavActions = document.getElementById('guest-nav-actions');
+    const userNavActions = document.getElementById('user-nav-actions');
+    const userDisplayName = document.getElementById('user-display-name');
+    const promoBanner = document.getElementById('guest-promo-banner');
+    const limitBanner = document.getElementById('limit-banner');
+    const limitTitle = document.getElementById('limit-banner-title');
+    const limitDesc = document.getElementById('limit-banner-desc');
+    const btnBannerAction = document.getElementById('btn-banner-action');
+    const btnAnalyze = document.getElementById('btn-analyze');
+
+    if (currentUser.isLoggedIn) {
+        if (guestNavActions) guestNavActions.style.display = 'none';
+        if (userNavActions) userNavActions.style.display = 'flex';
+        if (userDisplayName) userDisplayName.textContent = currentUser.name;
+        if (promoBanner) promoBanner.style.display = 'none';
+
+        if (creditCountText) creditCountText.textContent = `${currentUser.credits} / ${currentUser.maxCredits} Credits (Account)`;
+        if (creditBadge) creditBadge.className = 'limit-pill user-active';
+    } else {
+        if (guestNavActions) guestNavActions.style.display = 'flex';
+        if (userNavActions) userNavActions.style.display = 'none';
+        if (promoBanner) promoBanner.style.display = 'flex';
+
+        if (creditCountText) creditCountText.textContent = `${currentUser.credits} / ${currentUser.maxCredits} Credit (Guest)`;
+        if (creditBadge) creditBadge.className = 'limit-pill';
+    }
+
+    // Credits Exhaustion Handler
+    if (currentUser.credits <= 0) {
+        if (limitBanner) limitBanner.style.display = 'flex';
+        if (btnAnalyze) {
+            btnAnalyze.disabled = true;
+            btnAnalyze.innerHTML = '<i class="fa-solid fa-lock"></i> Out of Credits';
+        }
+
+        if (!currentUser.isLoggedIn) {
+            if (limitTitle) limitTitle.textContent = "Guest Credit Used (1/1)";
+            if (limitDesc) limitDesc.textContent = "You have used your 1 Guest credit. Create a free account to unlock 10 Bonus Credits!";
+            if (btnBannerAction) {
+                btnBannerAction.style.display = 'inline-flex';
+                btnBannerAction.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Account for 10 Credits';
+                btnBannerAction.onclick = () => openAuthModal('signup');
+            }
+        } else {
+            if (limitTitle) limitTitle.textContent = "Account Credits Exhausted (10/10)";
+            if (limitDesc) limitDesc.textContent = "You have used all 10 free credits. Daily resets occur every 24 hours.";
+            if (btnBannerAction) btnBannerAction.style.display = 'none';
+        }
+    } else {
+        if (limitBanner) limitBanner.style.display = 'none';
+        if (btnAnalyze) {
+            btnAnalyze.disabled = false;
+            btnAnalyze.innerHTML = '<i class="fa-solid fa-bolt"></i> Analyze Resume (-1 Credit)';
+        }
+    }
+}
+
+function initAuthModal() {
+    const authModal = document.getElementById('auth-modal');
+    const openLoginBtn = document.getElementById('btn-open-login');
+    const openSignupBtn = document.getElementById('btn-open-signup');
+    const promoSignupBtn = document.getElementById('btn-promo-signup');
+    
+    const tabSignup = document.getElementById('tab-auth-signup');
+    const tabLogin = document.getElementById('tab-auth-login');
+    const signupForm = document.getElementById('signup-form');
+    const loginForm = document.getElementById('login-form');
+
+    if (openLoginBtn) openLoginBtn.onclick = () => openAuthModal('login');
+    if (openSignupBtn) openSignupBtn.onclick = () => openAuthModal('signup');
+    if (promoSignupBtn) promoSignupBtn.onclick = () => openAuthModal('signup');
+
+    if (tabSignup && tabLogin) {
+        tabSignup.onclick = () => switchAuthTab('signup');
+        tabLogin.onclick = () => switchAuthTab('login');
+    }
+
+    if (signupForm) {
+        signupForm.onsubmit = (e) => {
+            e.preventDefault();
+            const name = document.getElementById('signup-name').value.trim();
+            const email = document.getElementById('signup-email').value.trim();
+
+            currentUser = {
+                name: name || "User",
+                email: email,
+                credits: 10,
+                maxCredits: 10,
+                isLoggedIn: true
+            };
+
+            saveUserSession();
+            updateAccountUI();
+            authModal.classList.remove('active');
+            showToast(`🎉 Account Created! 10 Free Credits added to ${name}'s account.`);
+        };
+    }
+
+    if (loginForm) {
+        loginForm.onsubmit = (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value.trim();
+            const name = email.split('@')[0] || "User";
+
+            currentUser = {
+                name: name.charAt(0).toUpperCase() + name.slice(1),
+                email: email,
+                credits: 10,
+                maxCredits: 10,
+                isLoggedIn: true
+            };
+
+            saveUserSession();
+            updateAccountUI();
+            authModal.classList.remove('active');
+            showToast(`Welcome back, ${currentUser.name}! 10 Credits available.`);
+        };
+    }
+
+    document.querySelectorAll('.modal-close, .modal').forEach(el => {
+        el.addEventListener('click', (e) => {
+            if (e.target === el || e.target.classList.contains('modal-close')) {
+                authModal.classList.remove('active');
+            }
+        });
+    });
+}
+
+function openAuthModal(mode) {
+    const authModal = document.getElementById('auth-modal');
+    switchAuthTab(mode);
+    if (authModal) authModal.classList.add('active');
+}
+
+function switchAuthTab(mode) {
+    const tabSignup = document.getElementById('tab-auth-signup');
+    const tabLogin = document.getElementById('tab-auth-login');
+    const signupForm = document.getElementById('signup-form');
+    const loginForm = document.getElementById('login-form');
+
+    if (mode === 'signup') {
+        tabSignup.classList.add('active');
+        tabLogin.classList.remove('active');
+        signupForm.classList.add('active');
+        loginForm.classList.remove('active');
+    } else {
+        tabLogin.classList.add('active');
+        tabSignup.classList.remove('active');
+        loginForm.classList.add('active');
+        signupForm.classList.remove('active');
+    }
+}
+
+function logoutUser() {
+    currentUser = {
+        name: "Guest User",
+        email: "",
+        credits: 1,
+        maxCredits: 1,
+        isLoggedIn: false
+    };
+    saveUserSession();
+    updateAccountUI();
+    showToast('Logged out. Reverted to Guest Mode (1 Credit).');
+}
+
+function consumeCredit() {
+    if (currentUser.credits > 0) {
+        currentUser.credits--;
+        saveUserSession();
+        updateAccountUI();
+        showToast(`Used 1 Credit. ${currentUser.credits} Credits remaining.`);
+        return true;
+    }
+    return false;
 }
 
 /* --------------------------------------------------------------------------
-   3. File Upload & PDF Parsing
+   3. File Upload & Parsing Logic
    -------------------------------------------------------------------------- */
 function initFileUpload() {
     const dropzone = document.getElementById('dropzone');
@@ -127,77 +279,74 @@ function initFileUpload() {
     const btnRemove = document.getElementById('btn-remove-file');
     const btnAnalyze = document.getElementById('btn-analyze');
 
-    // Job description toggle
     const jobDescToggle = document.getElementById('job-desc-toggle');
     const jobDescContainer = document.getElementById('job-desc-container');
     if (jobDescToggle && jobDescContainer) {
-        jobDescToggle.addEventListener('click', () => {
+        jobDescToggle.onclick = () => {
             jobDescContainer.style.display = jobDescContainer.style.display === 'none' ? 'block' : 'none';
-        });
+        };
     }
 
     if (btnBrowse && fileInput) {
-        btnBrowse.addEventListener('click', (e) => {
+        btnBrowse.onclick = (e) => {
             e.stopPropagation();
             fileInput.click();
-        });
+        };
     }
 
     if (dropzone) {
-        dropzone.addEventListener('click', (e) => {
+        dropzone.onclick = (e) => {
             if (e.target !== btnSample) fileInput.click();
-        });
+        };
 
-        ['dragenter', 'dragover'].forEach(eventName => {
-            dropzone.addEventListener(eventName, (e) => {
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropzone.addEventListener(evt, (e) => {
                 e.preventDefault();
                 dropzone.classList.add('dragover');
-            }, false);
+            });
         });
 
-        ['dragleave', 'drop'].forEach(eventName => {
-            dropzone.addEventListener(eventName, (e) => {
+        ['dragleave', 'drop'].forEach(evt => {
+            dropzone.addEventListener(evt, (e) => {
                 e.preventDefault();
                 dropzone.classList.remove('dragover');
-            }, false);
+            });
         });
 
         dropzone.addEventListener('drop', (e) => {
-            const dt = e.dataTransfer;
-            const files = dt.files;
+            const files = e.dataTransfer.files;
             if (files.length > 0) handleSelectedFile(files[0]);
         });
     }
 
     if (fileInput) {
-        fileInput.addEventListener('change', (e) => {
+        fileInput.onchange = () => {
             if (fileInput.files.length > 0) handleSelectedFile(fileInput.files[0]);
-        });
+        };
     }
 
     if (btnRemove) {
-        btnRemove.addEventListener('click', () => {
+        btnRemove.onclick = () => {
             fileInput.value = "";
             currentParsedText = "";
             currentFileName = "";
             selectedFileCard.style.display = 'none';
             dropzone.style.display = 'block';
-        });
+        };
     }
 
-    // Sample Resume loader
     if (btnSample) {
-        btnSample.addEventListener('click', (e) => {
+        btnSample.onclick = (e) => {
             e.stopPropagation();
             loadSampleResume();
-        });
+        };
     }
 
-    // Analyze Click Handler
     if (btnAnalyze) {
-        btnAnalyze.addEventListener('click', () => {
-            if (getRemainingCooldownMs() > 0) {
-                alert('Daily attempt limit reached (1 scan per day). Please wait for cooldown or click "Reset Limit for Testing".');
+        btnAnalyze.onclick = () => {
+            if (currentUser.credits <= 0) {
+                if (!currentUser.isLoggedIn) openAuthModal('signup');
+                else alert('Out of scan credits for today.');
                 return;
             }
             if (!currentParsedText) {
@@ -205,7 +354,7 @@ function initFileUpload() {
                 return;
             }
             runResumeAnalysis();
-        });
+        };
     }
 
     function handleSelectedFile(file) {
@@ -221,58 +370,37 @@ function initFileUpload() {
         dropzone.style.display = 'none';
         selectedFileCard.style.display = 'flex';
 
-        // Parse Text
-        if (file.name.toLowerCase().endsWith('.pdf')) {
-            parsePDFFile(file);
-        } else {
-            parseTXTFile(file);
-        }
+        if (file.name.toLowerCase().endsWith('.pdf')) parsePDFFile(file);
+        else parseTXTFile(file);
     }
 }
 
-/* Parse PDF Text using Mozilla PDF.js */
 function parsePDFFile(file) {
-    const fileReader = new FileReader();
-    fileReader.onload = function () {
+    const reader = new FileReader();
+    reader.onload = function () {
         const typedArray = new Uint8Array(this.result);
-        if (typeof pdfjsLib === 'undefined') {
-            alert('PDF parser loading... Please retry in a second.');
-            return;
-        }
+        if (typeof pdfjsLib === 'undefined') return;
 
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
         pdfjsLib.getDocument(typedArray).promise.then(pdf => {
-            let totalPages = pdf.numPages;
-            let countPromises = [];
-
-            for (let i = 1; i <= totalPages; i++) {
-                countPromises.push(
-                    pdf.getPage(i).then(page => {
-                        return page.getTextContent().then(textContent => {
-                            return textContent.items.map(item => item.str).join(' ');
-                        });
-                    })
+            let promises = [];
+            for (let i = 1; i <= pdf.numPages; i++) {
+                promises.push(
+                    pdf.getPage(i).then(page => page.getTextContent().then(tc => tc.items.map(item => item.str).join(' ')))
                 );
             }
-
-            Promise.all(countPromises).then(pagesText => {
-                currentParsedText = pagesText.join('\n\n');
-                console.log("PDF Parsed successfully. Character length:", currentParsedText.length);
+            Promise.all(promises).then(pages => {
+                currentParsedText = pages.join('\n\n');
             });
-        }).catch(err => {
-            console.error("PDF Parsing Error:", err);
-            alert("Could not extract text from this PDF file. Please ensure it is not password-protected.");
         });
     };
-    fileReader.readAsArrayBuffer(file);
+    reader.readAsArrayBuffer(file);
 }
 
 function parseTXTFile(file) {
     const reader = new FileReader();
-    reader.onload = function(e) {
-        currentParsedText = e.target.result;
-    };
+    reader.onload = (e) => { currentParsedText = e.target.result; };
     reader.readAsText(file);
 }
 
@@ -321,9 +449,11 @@ Protocols & Concepts: CAN Bus, UDS Protocol, RTOS, SPI, I2C, VLSI Design, Microf
 }
 
 /* --------------------------------------------------------------------------
-   4. AI Analysis Engine & Scoring Logic
+   4. Analysis & Execution
    -------------------------------------------------------------------------- */
 function runResumeAnalysis() {
+    if (!consumeCredit()) return;
+
     const loadingSection = document.getElementById('loading-section');
     const uploadSection = document.getElementById('upload-section');
     const resultsSection = document.getElementById('results-section');
@@ -353,7 +483,6 @@ function runResumeAnalysis() {
         if (progress >= 100) {
             clearInterval(interval);
             setTimeout(() => {
-                recordScanAttempt(); // Enforce rate limit
                 const analysisResult = analyzeText(currentParsedText);
                 lastAnalysisResult = analysisResult;
                 renderResults(analysisResult);
@@ -369,10 +498,8 @@ function analyzeText(text) {
     const category = document.getElementById('job-category').value || 'general';
     const targetDesc = document.getElementById('job-description-text').value.trim();
 
-    // 1. Keyword Analysis
     let targetKeywords = [...(KEYWORD_DICT[category] || KEYWORD_DICT.general)];
     
-    // If custom job description provided, extract additional keywords
     if (targetDesc.length > 20) {
         const words = targetDesc.match(/\b[A-Za-z]{3,}\b/g) || [];
         const unique = [...new Set(words.map(w => w.toUpperCase()))];
@@ -393,19 +520,14 @@ function analyzeText(text) {
 
     const keywordScore = Math.min(Math.round((foundKeywords.length / targetKeywords.length) * 100), 100);
 
-    // 2. Action Verbs & Metrics Analysis
     let foundVerbs = [];
     ACTION_VERBS.forEach(verb => {
-        if (textUpper.includes(verb.toUpperCase())) {
-            foundVerbs.push(verb);
-        }
+        if (textUpper.includes(verb.toUpperCase())) foundVerbs.push(verb);
     });
 
-    // Check for numbers, percentages, currency, metrics ($ %, +, X)
     const metricMatches = text.match(/(\d+%\s*|\$\d+|\d+\+|\d+x|\d+\s*users|\d+\s*students|\d+\s*projects)/gi) || [];
     const impactScore = Math.min(Math.round((metricMatches.length * 15) + (foundVerbs.length * 8)), 100);
 
-    // 3. Section Completeness Check
     const requiredSections = [
         { name: "Contact Info", keys: ["EMAIL", "PHONE", "LINKEDIN", "GITHUB", "@"] },
         { name: "Summary / Objective", keys: ["SUMMARY", "OBJECTIVE", "PROFILE", "ABOUT"] },
@@ -429,12 +551,9 @@ function analyzeText(text) {
     });
 
     const completenessScore = Math.round((foundSectionsCount / requiredSections.length) * 100);
-
-    // 4. Overall ATS Score Calculation
     const overallScore = Math.round((keywordScore * 0.35) + (impactScore * 0.25) + (completenessScore * 0.25) + 15);
     const finalScore = Math.min(Math.max(overallScore, 45), 98);
 
-    // Grade Assignment
     let grade = "C";
     let verdict = "Needs Improvement";
     if (finalScore >= 90) { grade = "A+"; verdict = "Top 5% Outstanding ATS Match"; }
@@ -442,7 +561,6 @@ function analyzeText(text) {
     else if (finalScore >= 70) { grade = "B+"; verdict = "Good, with minor keyword gaps"; }
     else if (finalScore >= 60) { grade = "B"; verdict = "Average ATS Match"; }
 
-    // Strengths & Weaknesses
     const strengths = [];
     const weaknesses = [];
 
@@ -472,11 +590,7 @@ function analyzeText(text) {
     };
 }
 
-/* --------------------------------------------------------------------------
-   5. Render Analysis Results UI
-   -------------------------------------------------------------------------- */
 function renderResults(res) {
-    // Score Gauge Animation
     const scoreNum = document.getElementById('score-number');
     const scoreGrade = document.getElementById('score-grade-badge');
     const scoreVerdict = document.getElementById('score-verdict');
@@ -486,32 +600,23 @@ function renderResults(res) {
     scoreGrade.textContent = `Grade ${res.grade}`;
     scoreVerdict.textContent = res.verdict;
 
-    // Stroke Dashoffset calculation (Max 326.7)
     const offset = 326.7 - (326.7 * res.score / 100);
     radialBar.style.strokeDashoffset = offset;
 
-    // Quick Stats
     document.getElementById('qstat-keywords').textContent = `${res.keywordScore}%`;
     document.getElementById('qstat-impact').textContent = `${res.impactScore}%`;
     document.getElementById('qstat-completeness').textContent = `${res.completenessScore}%`;
     document.getElementById('qstat-ats-parse').textContent = `${Math.min(res.score + 5, 99)}%`;
 
-    // Executive Summary
     document.getElementById('audit-summary-text').innerHTML = `
         Your resume achieved an <strong>ATS Compatibility Score of ${res.score}% (${res.grade})</strong>. 
         It demonstrates ${res.foundKeywords.length} core industry keywords and ${res.foundVerbs.length} action verbs. 
         Addressing the ${res.missingKeywords.length} missing keywords below will significantly increase interview callbacks.
     `;
 
-    // Strengths
-    const strengthsUl = document.getElementById('list-strengths');
-    strengthsUl.innerHTML = res.strengths.map(s => `<li><i class="fa-solid fa-check text-emerald"></i> ${s}</li>`).join('');
+    document.getElementById('list-strengths').innerHTML = res.strengths.map(s => `<li><i class="fa-solid fa-check text-emerald"></i> ${s}</li>`).join('');
+    document.getElementById('list-weaknesses').innerHTML = res.weaknesses.map(w => `<li><i class="fa-solid fa-triangle-exclamation text-amber"></i> ${w}</li>`).join('');
 
-    // Weaknesses
-    const weaknessesUl = document.getElementById('list-weaknesses');
-    weaknessesUl.innerHTML = res.weaknesses.map(w => `<li><i class="fa-solid fa-triangle-exclamation text-amber"></i> ${w}</li>`).join('');
-
-    // Keywords Chips
     document.getElementById('found-keywords-count').textContent = res.foundKeywords.length;
     document.getElementById('found-keywords-chips').innerHTML = res.foundKeywords.map(k => `<span class="chip-tag">${k}</span>`).join('');
 
@@ -520,9 +625,7 @@ function renderResults(res) {
 
     document.getElementById('action-verbs-chips').innerHTML = res.foundVerbs.map(v => `<span class="chip-tag verb">${v}</span>`).join('');
 
-    // Section Scores
-    const sectionsContainer = document.getElementById('sections-breakdown-list');
-    sectionsContainer.innerHTML = res.sectionScores.map(sec => `
+    document.getElementById('sections-breakdown-list').innerHTML = res.sectionScores.map(sec => `
         <div class="section-score-item">
             <div class="sec-score-header">
                 <span>${sec.name}</span>
@@ -534,9 +637,7 @@ function renderResults(res) {
         </div>
     `).join('');
 
-    // Rewrites Recommendations
-    const rewritesContainer = document.getElementById('bullet-rewrites-container');
-    rewritesContainer.innerHTML = `
+    document.getElementById('bullet-rewrites-container').innerHTML = `
         <div class="rewrite-card">
             <div class="original">Original: "Responsible for developing flash bootloader and CAN software."</div>
             <div class="improved"><i class="fa-solid fa-circle-check text-emerald"></i> Improved: "Spearheaded memory-efficient Flash Bootloader development in Embedded C, reducing ECU startup latency by 25% across multi-CAN diagnostic nodes."</div>
@@ -551,7 +652,6 @@ function renderResults(res) {
         </div>
     `;
 
-    // Rescan Button
     document.getElementById('btn-rescan-new').onclick = () => {
         document.getElementById('results-section').style.display = 'none';
         document.getElementById('upload-section').style.display = 'block';
@@ -559,7 +659,7 @@ function renderResults(res) {
 }
 
 /* --------------------------------------------------------------------------
-   6. Interactive AI Chat Assistant
+   5. Interactive Chat & Utilities
    -------------------------------------------------------------------------- */
 function initChatAssistant() {
     const chatForm = document.getElementById('chat-form');
@@ -573,11 +673,9 @@ function initChatAssistant() {
         const query = chatInput.value.trim();
         if (!query) return;
 
-        // User Message
         appendMessage(query, 'user-msg');
         chatInput.value = "";
 
-        // Bot Thinking
         setTimeout(() => {
             let botReply = generateAIReply(query);
             appendMessage(botReply, 'bot-msg');
@@ -600,17 +698,12 @@ function initChatAssistant() {
         } else if (qUpper.includes("KEYWORD") || qUpper.includes("MISSING")) {
             const missing = lastAnalysisResult ? lastAnalysisResult.missingKeywords.slice(0, 3).join(', ') : 'RTOS, System Design, CI/CD';
             return `Based on your analysis, try integrating these missing target keywords: <strong>${missing}</strong> into your Skills and Experience bullet points.`;
-        } else if (qUpper.includes("SCORE") || qUpper.includes("ATS")) {
-            return `Your current score is <strong>${lastAnalysisResult ? lastAnalysisResult.score : 85}%</strong>. You can reach 95%+ by adding quantifiable metrics ($ %, \\$) to your project bullet points!`;
         } else {
             return `Great question! To optimize your resume for ATS scanners, ensure your bullet points start with strong action verbs (e.g., <em>Engineered, Spearheaded, Optimized</em>) and quantify your impact with numbers.`;
         }
     }
 }
 
-/* --------------------------------------------------------------------------
-   7. Settings Modal & Theme Engine
-   -------------------------------------------------------------------------- */
 function initSettingsModal() {
     const modal = document.getElementById('settings-modal');
     const openBtn = document.getElementById('btn-open-settings');
@@ -618,29 +711,21 @@ function initSettingsModal() {
     const apiKeyInput = document.getElementById('api-key-input');
 
     if (openBtn && modal) {
-        openBtn.addEventListener('click', () => {
+        openBtn.onclick = () => {
             apiKeyInput.value = localStorage.getItem('gemini_api_key') || "";
             modal.classList.add('active');
-        });
+        };
     }
 
     if (saveBtn) {
-        saveBtn.addEventListener('click', () => {
+        saveBtn.onclick = () => {
             const key = apiKeyInput.value.trim();
             if (key) localStorage.setItem('gemini_api_key', key);
             else localStorage.removeItem('gemini_api_key');
             modal.classList.remove('active');
-            alert('Settings saved successfully.');
-        });
+            showToast('Settings saved successfully.');
+        };
     }
-
-    document.querySelectorAll('.modal-close, .modal').forEach(el => {
-        el.addEventListener('click', (e) => {
-            if (e.target === el || e.target.classList.contains('modal-close')) {
-                modal.classList.remove('active');
-            }
-        });
-    });
 }
 
 function initTheme() {
@@ -651,12 +736,12 @@ function initTheme() {
     htmlEl.setAttribute('data-theme', savedTheme);
 
     if (themeBtn) {
-        themeBtn.addEventListener('click', () => {
+        themeBtn.onclick = () => {
             const current = htmlEl.getAttribute('data-theme');
             const next = current === 'dark' ? 'light' : 'dark';
             htmlEl.setAttribute('data-theme', next);
             localStorage.setItem('resume_checker_theme', next);
-        });
+        };
     }
 }
 
@@ -665,7 +750,7 @@ function initTabs() {
     const tabContents = document.querySelectorAll('.tab-content');
 
     tabBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.onclick = () => {
             tabBtns.forEach(b => b.classList.remove('active'));
             tabContents.forEach(c => c.classList.remove('active'));
 
@@ -673,15 +758,27 @@ function initTabs() {
             const targetId = btn.getAttribute('data-tab');
             const targetContent = document.getElementById(targetId);
             if (targetContent) targetContent.classList.add('active');
-        });
+        };
     });
 }
 
 function initExportReport() {
     const exportBtn = document.getElementById('btn-export-pdf');
     if (exportBtn) {
-        exportBtn.addEventListener('click', () => {
-            window.print();
-        });
+        exportBtn.onclick = () => window.print();
     }
+}
+
+function showToast(msg) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.innerHTML = msg;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.remove();
+    }, 4000);
 }
