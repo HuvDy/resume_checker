@@ -37,20 +37,21 @@
                 </div>
             </a>
 
-            <div class="nav-actions">
+            <!-- Top Right Corner: Auth & Credits Bar -->
+            <div class="nav-actions top-right-auth-bar">
                 <!-- Credits Badge Display -->
                 <div id="credit-badge" class="limit-pill" title="Scan Credits Remaining">
                     <i class="fa-solid fa-coins text-amber"></i>
                     <span id="credit-count-text">1 / 1 Credit (Guest)</span>
                 </div>
 
-                <!-- Guest Actions (Sign In / Sign Up) -->
+                <!-- Guest Actions (Top Right Sign In / Sign Up) -->
                 <div id="guest-nav-actions" class="auth-btn-group">
                     <button id="btn-open-login" class="btn btn-xs btn-outline">
                         <i class="fa-solid fa-right-to-bracket"></i> Log In
                     </button>
                     <button id="btn-open-signup" class="btn btn-xs btn-primary btn-glow">
-                        <i class="fa-solid fa-gift"></i> Get 10 Free Credits
+                        <i class="fa-solid fa-user-plus"></i> Sign Up (10 Credits)
                     </button>
                 </div>
 
@@ -94,7 +95,7 @@
             <div class="promo-content">
                 <div class="promo-badge"><i class="fa-solid fa-gift"></i> Special Offer</div>
                 <h3>Create a Free Account & Get <span class="gradient-text">10 Scan Credits</span> Instantly!</h3>
-                <p>Guests receive <strong>1 scan/day</strong>. Sign up in 10 seconds to unlock <strong>10 full credits</strong> and detailed AI rewrites.</p>
+                <p>Guests receive <strong>1 scan/day</strong>. Sign up at top right to unlock <strong>10 full credits</strong> and detailed AI rewrites.</p>
             </div>
             <button id="btn-promo-signup" class="btn btn-primary btn-glow">
                 <i class="fa-solid fa-user-plus"></i> Claim 10 Free Credits Now
@@ -122,22 +123,14 @@
         <section class="upload-section" id="upload-section">
             <div class="upload-card glass-card">
 
-                <!-- Job Target Selector Optional -->
+                <!-- Job Target Selector (TEXT INPUT COLUMN) -->
                 <div class="job-target-bar">
-                    <div class="target-input-group">
-                        <label for="job-category"><i class="fa-solid fa-briefcase text-accent"></i> Target Role Category:</label>
-                        <select id="job-category">
-                            <option value="tech">Software Engineering & Technology</option>
-                            <option value="research">Academic, PhD & R&D Research</option>
-                            <option value="data">Data Science & AI / ML</option>
-                            <option value="hardware">Embedded Systems & Hardware Engineering</option>
-                            <option value="product">Product & Project Management</option>
-                            <option value="general" selected>General Professional Resume</option>
-                        </select>
+                    <div class="target-input-group full-width-input">
+                        <label for="job-category-text"><i class="fa-solid fa-briefcase text-accent"></i> Target Role Category / Job Title:</label>
+                        <input type="text" id="job-category-text" placeholder="e.g. MEMS Engineer, Senior Software Engineer, Data Scientist, Product Manager..." value="Software Engineering">
                     </div>
 
                     <div class="target-input-group">
-                        <label for="job-desc-toggle"><i class="fa-solid fa-file-contract text-accent"></i> Target Job Description (Optional):</label>
                         <button id="job-desc-toggle" class="btn btn-xs btn-outline">
                             <i class="fa-solid fa-plus"></i> Add Job Description
                         </button>
@@ -369,7 +362,7 @@
 
                     <div id="chat-messages" class="chat-messages-box">
                         <div class="chat-msg bot-msg">
-                            Hi! I've analyzed your resume. Ask me any question like <em>"How can I rewrite my summary?"</em> or <em>"What skills am I missing for senior roles?"</em>
+                            Hi! I've analyzed your resume. Ask me any question like <em>"How can I rewrite my summary?"</em> or <em>"What keywords am I missing for senior roles?"</em>
                         </div>
                     </div>
 
@@ -409,18 +402,18 @@
                 <!-- Auth Mode Tabs -->
                 <div class="auth-tabs">
                     <button id="tab-auth-signup" class="auth-tab-btn active">
-                        <i class="fa-solid fa-gift"></i> Create Account (10 Credits)
+                        <i class="fa-solid fa-user-plus"></i> Sign Up (10 Credits)
                     </button>
                     <button id="tab-auth-login" class="auth-tab-btn">
                         <i class="fa-solid fa-right-to-bracket"></i> Log In
                     </button>
                 </div>
 
-                <!-- Sign Up Form -->
+                <!-- Sign Up Form WITH ACKNOWLEDGEMENT AGREEMENT -->
                 <form id="signup-form" class="auth-form active">
                     <div class="bonus-callout">
                         <i class="fa-solid fa-coins text-amber"></i>
-                        <span>Create your free account today and get <strong>10 Full Scan Credits</strong> instantly!</span>
+                        <span>Sign up today to get <strong>10 Full Scan Credits</strong> instantly!</span>
                     </div>
 
                     <div class="form-group">
@@ -435,7 +428,19 @@
                         <label for="signup-password">Password</label>
                         <input type="password" id="signup-password" placeholder="••••••••" required>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-block btn-glow">
+
+                    <!-- ACKNOWLEDGEMENT AGREEMENT CHECKBOX -->
+                    <div class="form-group agreement-checkbox-group">
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="signup-agreement" required>
+                            <span class="checkmark"></span>
+                            <span class="agreement-label-text">
+                                I acknowledge and give permission to save my contact details (Name and Email ID) for account authentication, credit management, and AI analysis services.
+                            </span>
+                        </label>
+                    </div>
+
+                    <button type="submit" id="btn-submit-signup" class="btn btn-primary btn-block btn-glow" disabled>
                         <i class="fa-solid fa-user-plus"></i> Create Account & Claim 10 Credits
                     </button>
                 </form>
@@ -450,7 +455,19 @@
                         <label for="login-password">Password</label>
                         <input type="password" id="login-password" placeholder="••••••••" required>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-block btn-glow">
+
+                    <!-- LOGIN ACKNOWLEDGEMENT AGREEMENT -->
+                    <div class="form-group agreement-checkbox-group">
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="login-agreement" required>
+                            <span class="checkmark"></span>
+                            <span class="agreement-label-text">
+                                I agree to allow saving my contact details (Email & Name) for accessing my account credits.
+                            </span>
+                        </label>
+                    </div>
+
+                    <button type="submit" id="btn-submit-login" class="btn btn-primary btn-block btn-glow" disabled>
                         <i class="fa-solid fa-right-to-bracket"></i> Log In to Your Account
                     </button>
                 </form>

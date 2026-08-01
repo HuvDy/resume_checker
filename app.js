@@ -28,15 +28,14 @@ let currentUser = {
     isLoggedIn: false
 };
 
-// Dictionaries
-const KEYWORD_DICT = {
-    tech: ["JavaScript", "Python", "React", "Node.js", "TypeScript", "REST API", "Git", "Docker", "AWS", "SQL", "CI/CD", "System Design", "Agile", "Kubernetes", "Microservices"],
-    research: ["Microfabrication", "MEMS", "Mass Flow Controller", "Cleanroom", "Photolithography", "Sputtering", "FE-SEM", "XRD", "Data Analysis", "LaTeX", "MATLAB", "Thin-Film", "Characterization", "IEEE", "Journal Publications"],
-    data: ["Python", "Machine Learning", "PyTorch", "TensorFlow", "SQL", "Pandas", "NumPy", "Scikit-Learn", "Data Visualization", "Big Data", "Spark", "Deep Learning", "NLP"],
-    hardware: ["Embedded C", "C++", "STM32", "ARM Cortex", "PCB Design", "Altium", "CAN Bus", "UDS Protocol", "SPI/I2C", "RTOS", "Verilog", "Microcontrollers", "Oscilloscope"],
-    product: ["Product Roadmap", "User Stories", "Agile", "Scrum", "KPIs", "A/B Testing", "Stakeholder Management", "Jira", "Market Research", "Product Analytics"],
-    general: ["Project Management", "Leadership", "Communication", "Problem Solving", "Strategic Planning", "Cross-Functional", "Process Improvement", "Team Collaboration"]
-};
+// Dictionaries & Keywords
+const BASE_KEYWORDS = [
+    "JavaScript", "Python", "C++", "Embedded C", "Microfabrication", "MEMS", 
+    "Mass Flow Controller", "Cleanroom", "Photolithography", "Sputtering", 
+    "FE-SEM", "XRD", "Data Analysis", "SQL", "MATLAB", "System Design", 
+    "Agile", "Project Management", "Leadership", "Communication", "Problem Solving",
+    "CAN Bus", "UDS Protocol", "STM32", "PCB Design", "RTOS", "Verilog"
+];
 
 const ACTION_VERBS = [
     "Spearheaded", "Engineered", "Optimized", "Architected", "Implemented", 
@@ -156,6 +155,11 @@ function initAuthModal() {
     const signupForm = document.getElementById('signup-form');
     const loginForm = document.getElementById('login-form');
 
+    const signupAgreement = document.getElementById('signup-agreement');
+    const loginAgreement = document.getElementById('login-agreement');
+    const btnSubmitSignup = document.getElementById('btn-submit-signup');
+    const btnSubmitLogin = document.getElementById('btn-submit-login');
+
     if (openLoginBtn) openLoginBtn.onclick = () => openAuthModal('login');
     if (openSignupBtn) openSignupBtn.onclick = () => openAuthModal('signup');
     if (promoSignupBtn) promoSignupBtn.onclick = () => openAuthModal('signup');
@@ -165,9 +169,27 @@ function initAuthModal() {
         tabLogin.onclick = () => switchAuthTab('login');
     }
 
+    // Dynamic Agreement Checkbox Toggle
+    if (signupAgreement && btnSubmitSignup) {
+        signupAgreement.addEventListener('change', () => {
+            btnSubmitSignup.disabled = !signupAgreement.checked;
+        });
+    }
+
+    if (loginAgreement && btnSubmitLogin) {
+        loginAgreement.addEventListener('change', () => {
+            btnSubmitLogin.disabled = !loginAgreement.checked;
+        });
+    }
+
     if (signupForm) {
         signupForm.onsubmit = (e) => {
             e.preventDefault();
+            if (!signupAgreement.checked) {
+                alert('Please acknowledge and agree to save your contact details to proceed.');
+                return;
+            }
+
             const name = document.getElementById('signup-name').value.trim();
             const email = document.getElementById('signup-email').value.trim();
 
@@ -176,7 +198,8 @@ function initAuthModal() {
                 email: email,
                 credits: 10,
                 maxCredits: 10,
-                isLoggedIn: true
+                isLoggedIn: true,
+                agreementAccepted: true
             };
 
             saveUserSession();
@@ -189,6 +212,11 @@ function initAuthModal() {
     if (loginForm) {
         loginForm.onsubmit = (e) => {
             e.preventDefault();
+            if (!loginAgreement.checked) {
+                alert('Please acknowledge and agree to allow saving your contact details.');
+                return;
+            }
+
             const email = document.getElementById('login-email').value.trim();
             const name = email.split('@')[0] || "User";
 
@@ -197,7 +225,8 @@ function initAuthModal() {
                 email: email,
                 credits: 10,
                 maxCredits: 10,
-                isLoggedIn: true
+                isLoggedIn: true,
+                agreementAccepted: true
             };
 
             saveUserSession();
@@ -495,11 +524,16 @@ function runResumeAnalysis() {
 
 function analyzeText(text) {
     const textUpper = text.toUpperCase();
-    const category = document.getElementById('job-category').value || 'general';
+    const typedCategory = document.getElementById('job-category-text').value.trim() || 'Software Engineering';
     const targetDesc = document.getElementById('job-description-text').value.trim();
 
-    let targetKeywords = [...(KEYWORD_DICT[category] || KEYWORD_DICT.general)];
-    
+    // Extract target keywords dynamically from typed role category
+    let targetKeywords = [...BASE_KEYWORDS];
+    const categoryWords = typedCategory.match(/\b[A-Za-z]{3,}\b/g) || [];
+    categoryWords.forEach(w => {
+        if (!targetKeywords.includes(w)) targetKeywords.push(w);
+    });
+
     if (targetDesc.length > 20) {
         const words = targetDesc.match(/\b[A-Za-z]{3,}\b/g) || [];
         const unique = [...new Set(words.map(w => w.toUpperCase()))];
@@ -518,7 +552,7 @@ function analyzeText(text) {
         }
     });
 
-    const keywordScore = Math.min(Math.round((foundKeywords.length / targetKeywords.length) * 100), 100);
+    const keywordScore = Math.min(Math.round((foundKeywords.length / Math.max(targetKeywords.length, 8)) * 100), 100);
 
     let foundVerbs = [];
     ACTION_VERBS.forEach(verb => {
@@ -569,7 +603,7 @@ function analyzeText(text) {
     if (foundVerbs.length >= 4) strengths.push(`Good action verbs used (${foundVerbs.slice(0, 3).join(', ')}).`);
     if (foundSectionsCount >= 5) strengths.push("Clean section structure with standard ATS-recognized headers.");
 
-    if (missingKeywords.length > 0) weaknesses.push(`Missing important target keywords: ${missingKeywords.slice(0, 4).join(', ')}.`);
+    if (missingKeywords.length > 0) weaknesses.push(`Missing important target keywords for ${typedCategory}: ${missingKeywords.slice(0, 4).join(', ')}.`);
     if (metricMatches.length < 3) weaknesses.push("Add more quantifiable numbers, percentages, or metric outcomes to your experience bullet points.");
     if (!textUpper.includes("LINKEDIN") && !textUpper.includes("GITHUB")) weaknesses.push("Missing professional profile links (LinkedIn or GitHub URL).");
 
@@ -586,7 +620,8 @@ function analyzeText(text) {
         sectionScores,
         strengths,
         weaknesses,
-        rawText: text
+        rawText: text,
+        typedCategory
     };
 }
 
@@ -609,9 +644,8 @@ function renderResults(res) {
     document.getElementById('qstat-ats-parse').textContent = `${Math.min(res.score + 5, 99)}%`;
 
     document.getElementById('audit-summary-text').innerHTML = `
-        Your resume achieved an <strong>ATS Compatibility Score of ${res.score}% (${res.grade})</strong>. 
-        It demonstrates ${res.foundKeywords.length} core industry keywords and ${res.foundVerbs.length} action verbs. 
-        Addressing the ${res.missingKeywords.length} missing keywords below will significantly increase interview callbacks.
+        Your resume achieved an <strong>ATS Compatibility Score of ${res.score}% (${res.grade})</strong> for the target role <strong>"${res.typedCategory}"</strong>. 
+        It demonstrates ${res.foundKeywords.length} core keywords and ${res.foundVerbs.length} action verbs.
     `;
 
     document.getElementById('list-strengths').innerHTML = res.strengths.map(s => `<li><i class="fa-solid fa-check text-emerald"></i> ${s}</li>`).join('');

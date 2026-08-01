@@ -205,10 +205,16 @@ p {
     color: var(--text-muted);
 }
 
+/* Top Right Actions Bar */
 .nav-actions {
     display: flex;
     align-items: center;
     gap: 0.85rem;
+}
+
+.top-right-auth-bar {
+    display: flex;
+    align-items: center;
 }
 
 .limit-pill {
@@ -322,23 +328,13 @@ p {
     margin-bottom: 0.4rem;
 }
 
-.promo-content h3 {
-    font-size: 1.25rem;
-    margin-bottom: 0.25rem;
-}
-
-.promo-content p {
-    font-size: 0.9rem;
-}
+.promo-content h3 { font-size: 1.25rem; margin-bottom: 0.25rem; }
+.promo-content p { font-size: 0.9rem; }
 
 /* Daily Limit Banner */
 .limit-alert-banner {
-    display: flex;
-    gap: 1.25rem;
-    align-items: center;
-    border-color: rgba(245, 158, 11, 0.4);
-    background: rgba(245, 158, 11, 0.08);
-    margin-bottom: 2rem;
+    display: flex; gap: 1.25rem; align-items: center;
+    border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08); margin-bottom: 2rem;
 }
 
 .alert-icon { font-size: 2rem; }
@@ -362,13 +358,19 @@ p {
     text-decoration: none;
 }
 
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none !important;
+}
+
 .btn-primary {
     background: var(--gradient-primary);
     color: #FFFFFF;
     box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
     transform: translateY(-2px);
     box-shadow: 0 6px 20px rgba(56, 189, 248, 0.5);
     color: #FFFFFF;
@@ -380,7 +382,7 @@ p {
     color: var(--text-primary);
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
     background: var(--bg-card-hover);
     border-color: var(--primary-accent);
     color: var(--primary-accent);
@@ -392,7 +394,7 @@ p {
     color: var(--primary-accent);
 }
 
-.btn-outline:hover {
+.btn-outline:hover:not(:disabled) {
     background: var(--primary-accent);
     color: #FFFFFF;
 }
@@ -402,7 +404,7 @@ p {
     color: var(--danger-accent);
 }
 
-.btn-outline.danger:hover {
+.btn-outline.danger:hover:not(:disabled) {
     background: var(--danger-accent);
     color: #FFFFFF;
 }
@@ -411,7 +413,7 @@ p {
 .btn-xs { padding: 0.35rem 0.75rem; font-size: 0.78rem; }
 .btn-block { width: 100%; }
 
-/* Job Target Selector Bar */
+/* Job Target Selector Bar (Text Input Writing Column) */
 .job-target-bar {
     display: flex;
     flex-wrap: wrap;
@@ -429,9 +431,20 @@ p {
     gap: 0.75rem;
 }
 
+.full-width-input {
+    flex-grow: 1;
+}
+
+.full-width-input input[type="text"] {
+    flex-grow: 1;
+    min-width: 280px;
+    font-weight: 500;
+}
+
 .target-input-group label {
     font-size: 0.88rem;
     font-weight: 600;
+    white-space: nowrap;
 }
 
 select, textarea, input[type="text"], input[type="password"], input[type="email"] {
@@ -473,16 +486,12 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
 }
 
 .file-input-hidden {
-    position: absolute;
-    top: 0; left: 0; width: 100%; height: 100%;
-    opacity: 0;
-    cursor: pointer;
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    opacity: 0; cursor: pointer;
 }
 
 .dropzone-icon {
-    font-size: 3.5rem;
-    color: var(--primary-accent);
-    margin-bottom: 1rem;
+    font-size: 3.5rem; color: var(--primary-accent); margin-bottom: 1rem;
     animation: floatIcon 3s ease-in-out infinite;
 }
 
@@ -494,12 +503,8 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
 .dropzone-content h3 { font-size: 1.3rem; margin-bottom: 0.4rem; }
 
 .or-divider {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 1.5rem auto;
-    width: 200px;
-    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    margin: 1.5rem auto; width: 200px; position: relative;
 }
 
 .or-divider::before {
@@ -512,18 +517,12 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
     font-size: 0.75rem; color: var(--text-muted);
 }
 
-.dropzone-buttons {
-    display: flex; justify-content: center; gap: 1rem; position: relative; z-index: 2;
-}
+.dropzone-buttons { display: flex; justify-content: center; gap: 1rem; position: relative; z-index: 2; }
 
 /* File Selected Card */
 .file-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1.25rem;
-    border: 1px solid var(--primary-accent);
-    border-radius: var(--radius-sm);
+    display: flex; align-items: center; justify-content: space-between; padding: 1.25rem;
+    border: 1px solid var(--primary-accent); border-radius: var(--radius-sm);
     background: rgba(56, 189, 248, 0.08);
 }
 
@@ -572,11 +571,8 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
 
 /* Score Circle Gauge */
 .score-circle-wrapper { display: flex; align-items: center; gap: 1.75rem; }
-
 .score-radial { position: relative; width: 130px; height: 130px; flex-shrink: 0; }
-
 .radial-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-
 .radial-bg { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 10; }
 
 .radial-progress {
@@ -641,11 +637,8 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
 .tab-content.active { display: block; }
 
 .audit-lead { font-size: 1.02rem; margin-bottom: 1.5rem; }
-
 .audit-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
-
 .audit-col h4 { font-size: 1rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
-
 .audit-list { list-style: none; }
 
 .audit-list li {
@@ -673,11 +666,8 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
 
 /* Sections Breakdown List */
 .section-score-item { margin-bottom: 1.25rem; }
-
 .sec-score-header { display: flex; justify-content: space-between; font-size: 0.9rem; font-weight: 600; margin-bottom: 0.4rem; }
-
 .sec-bar-bg { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
-
 .sec-bar-fill { height: 100%; background: var(--gradient-primary); border-radius: 4px; }
 
 /* Rewrites List */
@@ -707,7 +697,7 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
 .chat-form { display: flex; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border-color); }
 .chat-form input { flex-grow: 1; }
 
-/* Modals */
+/* Modals & Agreement Checkboxes */
 .modal {
     position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
     background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(8px); display: flex;
@@ -724,7 +714,7 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
 .modal-close { background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer; }
 
 /* Auth Modal Specifics */
-.auth-modal-content { max-width: 440px; }
+.auth-modal-content { max-width: 460px; }
 
 .auth-tabs { display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1.25rem; }
 
@@ -743,6 +733,37 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
     display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem;
     border-radius: var(--radius-sm); background: rgba(245, 158, 11, 0.12);
     border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.82rem; margin-bottom: 1.25rem;
+}
+
+/* Checkbox Agreement Styling */
+.agreement-checkbox-group {
+    margin: 1.25rem 0;
+    padding: 0.75rem 0.85rem;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-color);
+}
+
+.checkbox-container {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.checkbox-container input[type="checkbox"] {
+    margin-top: 0.2rem;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: var(--primary-accent);
+}
+
+.agreement-label-text {
+    flex-grow: 1;
 }
 
 .form-group { margin-bottom: 1.25rem; }
@@ -782,4 +803,5 @@ select:focus, textarea:focus, input[type="text"]:focus, input[type="password"]:f
     }
     .hero-title { font-size: 2.2rem; }
     .job-target-bar { flex-direction: column; align-items: stretch; }
+    .full-width-input input[type="text"] { min-width: 100%; }
 }
