@@ -1,818 +1,919 @@
 /* ==========================================================================
-   AI Resume Checker & ATS Scanner Application Logic
+   ResumeAI — Deterministic Client-Side ATS Score Checker Engine
+   100% Free, Unlimited, Zero Server Uploads (PDF / DOCX / TXT / Paste)
+   Optional user-supplied Google Gemini API key for AI bullet rewrites.
    ========================================================================== */
 
-document.addEventListener('DOMContentLoaded', () => {
-    initTheme();
-    initAccountSystem();
-    initFileUpload();
-    initSettingsModal();
-    initTabs();
-    initChatAssistant();
-    initExportReport();
-});
+'use strict';
+
+if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
 
 /* --------------------------------------------------------------------------
-   1. Global State & Dictionaries
+   1. Curated Role Keyword Banks, Action Verbs & Buzzwords
    -------------------------------------------------------------------------- */
-let currentParsedText = "";
-let currentFileName = "";
-let lastAnalysisResult = null;
-
-// User Account State
-let currentUser = {
-    name: "Guest User",
-    email: "",
-    credits: 1,
-    maxCredits: 1,
-    isLoggedIn: false
+const ROLE_BANKS = {
+    software: [
+        'JavaScript', 'TypeScript', 'Python', 'Java', 'React', 'Node.js', 'SQL', 'PostgreSQL',
+        'REST API', 'GraphQL', 'Git', 'Docker', 'Kubernetes', 'AWS', 'CI/CD', 'Unit Testing',
+        'System Design', 'Microservices', 'Agile', 'HTML', 'CSS', 'Linux', 'Redis', 'Algorithms',
+    ],
+    data: [
+        'Python', 'SQL', 'Machine Learning', 'Deep Learning', 'PyTorch', 'TensorFlow', 'Scikit-learn',
+        'Pandas', 'NumPy', 'NLP', 'LLM', 'Statistics', 'A/B Testing', 'Data Visualization',
+        'Tableau', 'Power BI', 'Feature Engineering', 'Model Deployment', 'Docker', 'Spark',
+        'Airflow', 'ETL', 'AWS', 'BigQuery',
+    ],
+    embedded: [
+        'Embedded C', 'C++', 'Python', 'RTOS', 'STM32', 'ARM Cortex', 'Microcontrollers', 'PCB Design',
+        'Altium', 'CAN Bus', 'SPI', 'I2C', 'UART', 'UDS', 'ISO 26262', 'MATLAB', 'Simulink',
+        'Verilog', 'FPGA', 'MEMS', 'Microfabrication', 'Debugging', 'Oscilloscope', 'Git',
+    ],
+    product: [
+        'Product Strategy', 'Roadmap', 'User Research', 'A/B Testing', 'KPIs', 'OKRs', 'SQL',
+        'Analytics', 'Agile', 'Scrum', 'Stakeholder Management', 'Go-to-Market', 'Prioritization',
+        'PRD', 'Wireframing', 'Jira', 'Customer Discovery', 'Pricing', 'Retention', 'Cross-functional',
+    ],
+    design: [
+        'Figma', 'User Research', 'Wireframing', 'Prototyping', 'Design Systems', 'Usability Testing',
+        'Information Architecture', 'Accessibility', 'WCAG', 'Interaction Design', 'Visual Design',
+        'Typography', 'Responsive Design', 'HTML', 'CSS', 'Journey Mapping', 'Stakeholder', 'Iteration',
+    ],
+    marketing: [
+        'SEO', 'SEM', 'Google Analytics', 'Content Strategy', 'Conversion Rate', 'CTR', 'ROI',
+        'Email Marketing', 'Paid Social', 'Meta Ads', 'Google Ads', 'Copywriting', 'A/B Testing',
+        'CRM', 'HubSpot', 'Lead Generation', 'Funnel Optimization', 'Brand Strategy', 'KPIs',
+    ],
+    finance: [
+        'Financial Modeling', 'Excel', 'SQL', 'Valuation', 'DCF', 'Forecasting', 'Budgeting',
+        'Variance Analysis', 'GAAP', 'IFRS', 'Power BI', 'Tableau', 'Python', 'Risk Management',
+        'FP&A', 'Audit', 'KPIs', 'Stakeholder Reporting', 'Reconciliation', 'Bloomberg',
+    ],
+    general: [
+        'Project Management', 'Leadership', 'Communication', 'Problem Solving', 'Data Analysis',
+        'Collaboration', 'Strategic Planning', 'Stakeholder Management', 'Process Improvement',
+        'Reporting', 'Cross-functional', 'Agile', 'Time Management', 'Presentation', 'SQL', 'Excel',
+    ],
 };
 
-// Dictionaries & Keywords
-const BASE_KEYWORDS = [
-    "JavaScript", "Python", "C++", "Embedded C", "Microfabrication", "MEMS", 
-    "Mass Flow Controller", "Cleanroom", "Photolithography", "Sputtering", 
-    "FE-SEM", "XRD", "Data Analysis", "SQL", "MATLAB", "System Design", 
-    "Agile", "Project Management", "Leadership", "Communication", "Problem Solving",
-    "CAN Bus", "UDS Protocol", "STM32", "PCB Design", "RTOS", "Verilog"
-];
-
 const ACTION_VERBS = [
-    "Spearheaded", "Engineered", "Optimized", "Architected", "Implemented", 
-    "Fabricated", "Developed", "Pioneered", "Automated", "Streamlined", 
-    "Decreased", "Increased", "Delivered", "Managed", "Designed", "Formulated"
+    'Achieved', 'Accelerated', 'Architected', 'Automated', 'Built', 'Collaborated', 'Conducted',
+    'Created', 'Decreased', 'Delivered', 'Deployed', 'Designed', 'Developed', 'Drove',
+    'Engineered', 'Enhanced', 'Established', 'Evaluated', 'Executed', 'Fabricated', 'Formulated',
+    'Generated', 'Implemented', 'Improved', 'Increased', 'Integrated', 'Launched', 'Led',
+    'Managed', 'Mentored', 'Migrated', 'Modeled', 'Negotiated', 'Optimized', 'Orchestrated',
+    'Pioneered', 'Produced', 'Published', 'Reduced', 'Redesigned', 'Refactored', 'Resolved',
+    'Scaled', 'Spearheaded', 'Streamlined', 'Transformed', 'Validated',
 ];
 
+const WEAK_PHRASES = [
+    'responsible for', 'worked on', 'helped with', 'assisted in', 'duties included',
+    'team player', 'hard worker', 'hardworking', 'self-starter', 'detail-oriented',
+    'go-getter', 'synergy', 'think outside the box', 'results-driven', 'passionate about',
+    'various tasks', 'dynamic individual', 'references available upon request',
+];
+
+const STOPWORDS = new Set([
+    'the','and','for','with','that','this','from','will','your','have','more','about','into',
+    'their','they','been','were','when','what','where','which','while','would','could','should',
+    'also','such','other','than','then','them','some','many','most','over','under','through',
+    'using','used','make','made','work','working','role','team','company','strong','good','great',
+    'ability','experience','years','year','must','plus','nice','preferred','required','skills',
+    'skill','knowledge','understanding','including','across','within','both','each','well','able',
+    'position','candidate','apply','join','help','build','drive','ensure','support','degree',
+    'bachelor','master','equivalent','related','field','responsibilities','qualifications','bonus',
+    'benefits','opportunity','looking','seeking','ideal','passionate','familiar','familiarity',
+]);
+
 /* --------------------------------------------------------------------------
-   2. User Account & Credits System
+   2. State
    -------------------------------------------------------------------------- */
-function initAccountSystem() {
-    loadUserSession();
-    updateAccountUI();
-    initAuthModal();
+const state = {
+    inputMode: 'upload',
+    resumeText: '',
+    fileName: '',
+    lastResult: null,
+    history: [],
+    prevScore: null,
+};
 
-    const devResetBtn = document.getElementById('btn-dev-reset');
-    if (devResetBtn) {
-        devResetBtn.addEventListener('click', () => {
-            currentUser.credits = currentUser.isLoggedIn ? 10 : 1;
-            saveUserSession();
-            updateAccountUI();
-            showToast('Credits reset for testing!');
-        });
-    }
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
-    const logoutBtn = document.getElementById('btn-logout');
-    if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-            logoutUser();
-        });
-    }
+function toast(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    $('toast-container').appendChild(el);
+    setTimeout(() => el.remove(), 3200);
 }
 
-function loadUserSession() {
-    const saved = localStorage.getItem('resume_user_account');
-    if (saved) {
-        try {
-            currentUser = JSON.parse(saved);
-        } catch (e) {
-            console.error("Session parse error", e);
-        }
-    }
+/* --------------------------------------------------------------------------
+   3. Init
+   -------------------------------------------------------------------------- */
+document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
+    loadHistory();
+    initInputControls();
+    initTabs();
+    initModals();
+    initExports();
+    initChat();
+});
+
+function initTheme() {
+    const saved = localStorage.getItem('resume_ai_theme') || 'dark';
+    setTheme(saved);
+    $('theme-toggle').onclick = () => {
+        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+        localStorage.setItem('resume_ai_theme', next);
+    };
 }
 
-function saveUserSession() {
-    localStorage.setItem('resume_user_account', JSON.stringify(currentUser));
+function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    $('theme-toggle').innerHTML = theme === 'dark'
+        ? '<i class="fa-solid fa-sun"></i>'
+        : '<i class="fa-solid fa-moon"></i>';
 }
 
-function updateAccountUI() {
-    const creditCountText = document.getElementById('credit-count-text');
-    const creditBadge = document.getElementById('credit-badge');
-    const guestNavActions = document.getElementById('guest-nav-actions');
-    const userNavActions = document.getElementById('user-nav-actions');
-    const userDisplayName = document.getElementById('user-display-name');
-    const promoBanner = document.getElementById('guest-promo-banner');
-    const limitBanner = document.getElementById('limit-banner');
-    const limitTitle = document.getElementById('limit-banner-title');
-    const limitDesc = document.getElementById('limit-banner-desc');
-    const btnBannerAction = document.getElementById('btn-banner-action');
-    const btnAnalyze = document.getElementById('btn-analyze');
-
-    if (currentUser.isLoggedIn) {
-        if (guestNavActions) guestNavActions.style.display = 'none';
-        if (userNavActions) userNavActions.style.display = 'flex';
-        if (userDisplayName) userDisplayName.textContent = currentUser.name;
-        if (promoBanner) promoBanner.style.display = 'none';
-
-        if (creditCountText) creditCountText.textContent = `${currentUser.credits} / ${currentUser.maxCredits} Credits (Account)`;
-        if (creditBadge) creditBadge.className = 'limit-pill user-active';
-    } else {
-        if (guestNavActions) guestNavActions.style.display = 'flex';
-        if (userNavActions) userNavActions.style.display = 'none';
-        if (promoBanner) promoBanner.style.display = 'flex';
-
-        if (creditCountText) creditCountText.textContent = `${currentUser.credits} / ${currentUser.maxCredits} Credit (Guest)`;
-        if (creditBadge) creditBadge.className = 'limit-pill';
-    }
-
-    // Credits Exhaustion Handler
-    if (currentUser.credits <= 0) {
-        if (limitBanner) limitBanner.style.display = 'flex';
-        if (btnAnalyze) {
-            btnAnalyze.disabled = true;
-            btnAnalyze.innerHTML = '<i class="fa-solid fa-lock"></i> Out of Credits';
-        }
-
-        if (!currentUser.isLoggedIn) {
-            if (limitTitle) limitTitle.textContent = "Guest Credit Used (1/1)";
-            if (limitDesc) limitDesc.textContent = "You have used your 1 Guest credit. Create a free account to unlock 10 Bonus Credits!";
-            if (btnBannerAction) {
-                btnBannerAction.style.display = 'inline-flex';
-                btnBannerAction.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Account for 10 Credits';
-                btnBannerAction.onclick = () => openAuthModal('signup');
-            }
-        } else {
-            if (limitTitle) limitTitle.textContent = "Account Credits Exhausted (10/10)";
-            if (limitDesc) limitDesc.textContent = "You have used all 10 free credits. Daily resets occur every 24 hours.";
-            if (btnBannerAction) btnBannerAction.style.display = 'none';
-        }
-    } else {
-        if (limitBanner) limitBanner.style.display = 'none';
-        if (btnAnalyze) {
-            btnAnalyze.disabled = false;
-            btnAnalyze.innerHTML = '<i class="fa-solid fa-bolt"></i> Analyze Resume (-1 Credit)';
-        }
-    }
-}
-
-function initAuthModal() {
-    const authModal = document.getElementById('auth-modal');
-    const openLoginBtn = document.getElementById('btn-open-login');
-    const openSignupBtn = document.getElementById('btn-open-signup');
-    const promoSignupBtn = document.getElementById('btn-promo-signup');
-    
-    const tabSignup = document.getElementById('tab-auth-signup');
-    const tabLogin = document.getElementById('tab-auth-login');
-    const signupForm = document.getElementById('signup-form');
-    const loginForm = document.getElementById('login-form');
-
-    const signupAgreement = document.getElementById('signup-agreement');
-    const loginAgreement = document.getElementById('login-agreement');
-    const btnSubmitSignup = document.getElementById('btn-submit-signup');
-    const btnSubmitLogin = document.getElementById('btn-submit-login');
-
-    if (openLoginBtn) openLoginBtn.onclick = () => openAuthModal('login');
-    if (openSignupBtn) openSignupBtn.onclick = () => openAuthModal('signup');
-    if (promoSignupBtn) promoSignupBtn.onclick = () => openAuthModal('signup');
-
-    if (tabSignup && tabLogin) {
-        tabSignup.onclick = () => switchAuthTab('signup');
-        tabLogin.onclick = () => switchAuthTab('login');
-    }
-
-    // Dynamic Agreement Checkbox Toggle
-    if (signupAgreement && btnSubmitSignup) {
-        signupAgreement.addEventListener('change', () => {
-            btnSubmitSignup.disabled = !signupAgreement.checked;
-        });
-    }
-
-    if (loginAgreement && btnSubmitLogin) {
-        loginAgreement.addEventListener('change', () => {
-            btnSubmitLogin.disabled = !loginAgreement.checked;
-        });
-    }
-
-    if (signupForm) {
-        signupForm.onsubmit = (e) => {
-            e.preventDefault();
-            if (!signupAgreement.checked) {
-                alert('Please acknowledge and agree to save your contact details to proceed.');
-                return;
-            }
-
-            const name = document.getElementById('signup-name').value.trim();
-            const email = document.getElementById('signup-email').value.trim();
-
-            currentUser = {
-                name: name || "User",
-                email: email,
-                credits: 10,
-                maxCredits: 10,
-                isLoggedIn: true,
-                agreementAccepted: true
-            };
-
-            saveUserSession();
-            updateAccountUI();
-            authModal.classList.remove('active');
-            showToast(`🎉 Account Created! 10 Free Credits added to ${name}'s account.`);
+function initInputControls() {
+    // Segmented Upload / Paste toggle
+    document.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.onclick = () => {
+            document.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+            document.querySelectorAll('.input-mode').forEach((m) => m.classList.remove('active'));
+            btn.classList.add('active');
+            state.inputMode = btn.dataset.inputMode;
+            $(`mode-${state.inputMode}`).classList.add('active');
+            updateReadyHint();
         };
-    }
-
-    if (loginForm) {
-        loginForm.onsubmit = (e) => {
-            e.preventDefault();
-            if (!loginAgreement.checked) {
-                alert('Please acknowledge and agree to allow saving your contact details.');
-                return;
-            }
-
-            const email = document.getElementById('login-email').value.trim();
-            const name = email.split('@')[0] || "User";
-
-            currentUser = {
-                name: name.charAt(0).toUpperCase() + name.slice(1),
-                email: email,
-                credits: 10,
-                maxCredits: 10,
-                isLoggedIn: true,
-                agreementAccepted: true
-            };
-
-            saveUserSession();
-            updateAccountUI();
-            authModal.classList.remove('active');
-            showToast(`Welcome back, ${currentUser.name}! 10 Credits available.`);
-        };
-    }
-
-    document.querySelectorAll('.modal-close, .modal').forEach(el => {
-        el.addEventListener('click', (e) => {
-            if (e.target === el || e.target.classList.contains('modal-close')) {
-                authModal.classList.remove('active');
-            }
-        });
     });
-}
 
-function openAuthModal(mode) {
-    const authModal = document.getElementById('auth-modal');
-    switchAuthTab(mode);
-    if (authModal) authModal.classList.add('active');
-}
-
-function switchAuthTab(mode) {
-    const tabSignup = document.getElementById('tab-auth-signup');
-    const tabLogin = document.getElementById('tab-auth-login');
-    const signupForm = document.getElementById('signup-form');
-    const loginForm = document.getElementById('login-form');
-
-    if (mode === 'signup') {
-        tabSignup.classList.add('active');
-        tabLogin.classList.remove('active');
-        signupForm.classList.add('active');
-        loginForm.classList.remove('active');
-    } else {
-        tabLogin.classList.add('active');
-        tabSignup.classList.remove('active');
-        loginForm.classList.add('active');
-        signupForm.classList.remove('active');
-    }
-}
-
-function logoutUser() {
-    currentUser = {
-        name: "Guest User",
-        email: "",
-        credits: 1,
-        maxCredits: 1,
-        isLoggedIn: false
-    };
-    saveUserSession();
-    updateAccountUI();
-    showToast('Logged out. Reverted to Guest Mode (1 Credit).');
-}
-
-function consumeCredit() {
-    if (currentUser.credits > 0) {
-        currentUser.credits--;
-        saveUserSession();
-        updateAccountUI();
-        showToast(`Used 1 Credit. ${currentUser.credits} Credits remaining.`);
-        return true;
-    }
-    return false;
-}
-
-/* --------------------------------------------------------------------------
-   3. File Upload & Parsing Logic
-   -------------------------------------------------------------------------- */
-function initFileUpload() {
-    const dropzone = document.getElementById('dropzone');
-    const fileInput = document.getElementById('file-input');
-    const btnBrowse = document.getElementById('btn-browse');
-    const btnSample = document.getElementById('btn-sample-resume');
-    const selectedFileCard = document.getElementById('selected-file-card');
-    const fileNameEl = document.getElementById('file-name');
-    const fileSizeEl = document.getElementById('file-size');
-    const btnRemove = document.getElementById('btn-remove-file');
-    const btnAnalyze = document.getElementById('btn-analyze');
-
-    const jobDescToggle = document.getElementById('job-desc-toggle');
-    const jobDescContainer = document.getElementById('job-desc-container');
-    if (jobDescToggle && jobDescContainer) {
-        jobDescToggle.onclick = () => {
-            jobDescContainer.style.display = jobDescContainer.style.display === 'none' ? 'block' : 'none';
-        };
-    }
-
-    if (btnBrowse && fileInput) {
-        btnBrowse.onclick = (e) => {
-            e.stopPropagation();
-            fileInput.click();
-        };
-    }
-
-    if (dropzone) {
-        dropzone.onclick = (e) => {
-            if (e.target !== btnSample) fileInput.click();
-        };
-
-        ['dragenter', 'dragover'].forEach(evt => {
-            dropzone.addEventListener(evt, (e) => {
-                e.preventDefault();
-                dropzone.classList.add('dragover');
-            });
-        });
-
-        ['dragleave', 'drop'].forEach(evt => {
-            dropzone.addEventListener(evt, (e) => {
-                e.preventDefault();
-                dropzone.classList.remove('dragover');
-            });
-        });
-
-        dropzone.addEventListener('drop', (e) => {
-            const files = e.dataTransfer.files;
-            if (files.length > 0) handleSelectedFile(files[0]);
-        });
-    }
-
-    if (fileInput) {
-        fileInput.onchange = () => {
-            if (fileInput.files.length > 0) handleSelectedFile(fileInput.files[0]);
-        };
-    }
-
-    if (btnRemove) {
-        btnRemove.onclick = () => {
-            fileInput.value = "";
-            currentParsedText = "";
-            currentFileName = "";
-            selectedFileCard.style.display = 'none';
-            dropzone.style.display = 'block';
-        };
-    }
-
-    if (btnSample) {
-        btnSample.onclick = (e) => {
-            e.stopPropagation();
-            loadSampleResume();
-        };
-    }
-
-    if (btnAnalyze) {
-        btnAnalyze.onclick = () => {
-            if (currentUser.credits <= 0) {
-                if (!currentUser.isLoggedIn) openAuthModal('signup');
-                else alert('Out of scan credits for today.');
-                return;
-            }
-            if (!currentParsedText) {
-                alert('Please select or drop a valid PDF resume file first.');
-                return;
-            }
-            runResumeAnalysis();
-        };
-    }
-
-    function handleSelectedFile(file) {
-        if (!file.name.toLowerCase().endsWith('.pdf') && !file.name.toLowerCase().endsWith('.txt')) {
-            alert('Please upload a PDF or TXT file.');
-            return;
+    $('resume-paste-text').addEventListener('input', () => {
+        if (state.inputMode === 'paste') {
+            state.resumeText = $('resume-paste-text').value;
+            state.fileName = 'Pasted_Resume.txt';
+            updateReadyHint();
         }
+    });
 
-        currentFileName = file.name;
-        fileNameEl.textContent = file.name;
-        fileSizeEl.textContent = `${(file.size / 1024 / 1024).toFixed(2)} MB • Ready for AI Analysis`;
+    // Dropzone & Browse
+    const dz = $('dropzone');
+    const fi = $('file-input');
+    $('btn-browse').onclick = (e) => { e.stopPropagation(); fi.click(); };
+    dz.onclick = (e) => { if (!e.target.closest('button')) fi.click(); };
 
-        dropzone.style.display = 'none';
-        selectedFileCard.style.display = 'flex';
+    ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('dragover'); }));
+    dz.addEventListener('drop', (e) => { if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+    fi.onchange = () => { if (fi.files[0]) handleFile(fi.files[0]); };
 
-        if (file.name.toLowerCase().endsWith('.pdf')) parsePDFFile(file);
-        else parseTXTFile(file);
+    $('btn-remove-file').onclick = () => {
+        fi.value = '';
+        state.resumeText = '';
+        state.fileName = '';
+        $('file-selected-card').style.display = 'none';
+        $('dropzone').style.display = 'flex';
+        updateReadyHint();
+    };
+
+    $('btn-load-sample').onclick = (e) => { e.stopPropagation(); loadSampleResume(); };
+    $('btn-fill-sample-jd').onclick = loadSampleJD;
+    $('btn-analyze').onclick = startAnalysis;
+    $('brand-home').onclick = (e) => {
+        e.preventDefault();
+        $('results-section').style.display = 'none';
+        $('loading-section').style.display = 'none';
+        $('hero-section').style.display = 'block';
+        $('workspace-section').style.display = 'block';
+    };
+}
+
+function updateReadyHint() {
+    const txt = state.inputMode === 'paste' ? $('resume-paste-text').value : state.resumeText;
+    const words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+    $('ready-hint').innerHTML = words > 20
+        ? `<i class="fa-solid fa-circle-check" style="color:var(--emerald)"></i> Ready — <strong>${esc(state.fileName || 'Resume')}</strong> (${words} words extracted)`
+        : `<i class="fa-solid fa-circle-info"></i> Upload a resume or click <strong>Try Sample</strong> to run your ATS scan.`;
+}
+
+async function handleFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['pdf', 'docx', 'txt'].includes(ext)) {
+        toast('Please upload a .PDF, .DOCX, or .TXT file.');
+        return;
+    }
+    state.fileName = file.name;
+    $('file-name').textContent = file.name;
+    $('file-meta').textContent = `${(file.size / 1024).toFixed(1)} KB • Extracting text...`;
+    $('file-type-icon').className = ext === 'pdf' ? 'fa-solid fa-file-pdf' : (ext === 'docx' ? 'fa-solid fa-file-word' : 'fa-solid fa-file-lines');
+    $('dropzone').style.display = 'none';
+    $('file-selected-card').style.display = 'flex';
+
+    try {
+        if (ext === 'pdf') state.resumeText = await parsePDF(file);
+        else if (ext === 'docx') state.resumeText = await parseDOCX(file);
+        else state.resumeText = await file.text();
+
+        const words = state.resumeText.trim() ? state.resumeText.trim().split(/\s+/).length : 0;
+        $('file-meta').textContent = words > 0
+            ? `${(file.size / 1024).toFixed(1)} KB • ${words} words extracted • Ready`
+            : 'Warning: Little/no text found (may be a scanned image PDF)';
+        if (words > 0) toast(`Extracted ${words} words from ${file.name}`);
+        updateReadyHint();
+    } catch (err) {
+        $('file-meta').textContent = `Could not parse file: ${err.message}`;
+        toast(`Parse error: ${err.message}`);
     }
 }
 
-function parsePDFFile(file) {
-    const reader = new FileReader();
-    reader.onload = function () {
-        const typedArray = new Uint8Array(this.result);
-        if (typeof pdfjsLib === 'undefined') return;
-
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-        pdfjsLib.getDocument(typedArray).promise.then(pdf => {
-            let promises = [];
-            for (let i = 1; i <= pdf.numPages; i++) {
-                promises.push(
-                    pdf.getPage(i).then(page => page.getTextContent().then(tc => tc.items.map(item => item.str).join(' ')))
-                );
+async function parsePDF(file) {
+    if (typeof pdfjsLib === 'undefined') throw new Error('PDF.js failed to load');
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        // Preserve line breaks using Y coordinate jumps so bullet detection works cleanly!
+        let lastY = null;
+        let line = '';
+        const lines = [];
+        for (const item of content.items) {
+            const y = item.transform ? Math.round(item.transform[5]) : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+                lines.push(line.trim());
+                line = '';
             }
-            Promise.all(promises).then(pages => {
-                currentParsedText = pages.join('\n\n');
-            });
-        });
-    };
-    reader.readAsArrayBuffer(file);
+            line += item.str + ' ';
+            lastY = y;
+        }
+        if (line.trim()) lines.push(line.trim());
+        pages.push(lines.join('\n'));
+    }
+    return pages.join('\n\n');
 }
 
-function parseTXTFile(file) {
-    const reader = new FileReader();
-    reader.onload = (e) => { currentParsedText = e.target.result; };
-    reader.readAsText(file);
+async function parseDOCX(file) {
+    if (typeof mammoth === 'undefined') throw new Error('DOCX parser failed to load');
+    const buf = await file.arrayBuffer();
+    const res = await mammoth.extractRawText({ arrayBuffer: buf });
+    return res.value || '';
 }
 
 function loadSampleResume() {
-    currentFileName = "Sample_Engineering_Resume.pdf";
-    document.getElementById('file-name').textContent = currentFileName;
-    document.getElementById('file-size').textContent = "Sample Resume • Ready";
-    document.getElementById('dropzone').style.display = 'none';
-    document.getElementById('selected-file-card').style.display = 'flex';
-
-    currentParsedText = `
-ANUVIND P
-PhD Research Scholar | MEMS & Mass Flow Controller
-Email: anuvindsasi10@gmail.com | Phone: +91 9876543210 | Location: Kozhikode, India
-LinkedIn: linkedin.com/in/anuvind10 | GitHub: github.com/HuvDy
+    state.fileName = 'Sample_Software_Engineer_Resume.txt';
+    state.resumeText = `MAYA PATEL
+Full-Stack Software Engineer
+Email: maya.patel@example.com | Phone: +1 (415) 555-0194 | San Francisco, CA
+LinkedIn: linkedin.com/in/mayapatel | GitHub: github.com/mayapatel
 
 SUMMARY
-PhD Research Scholar at BITS Pilani, Goa Campus, specializing in Microfabrication, MEMS, and Mass Flow Controller micro-devices under Dr. Vinayakumar. Proven track record in embedded systems hardware design, PCB fabrication, and automotive diagnostic protocols (CAN/UDS).
-
-EDUCATION
-- Ph.D. in Electrical & Electronics Engineering — BITS Pilani, K. K. Birla Goa Campus (2025 – Present)
-- M.Tech in Electronics Design and Technology — NIT Calicut (2023 – 2025) | CGPA: 8.04
-- B.Tech in Electronics and Communication Engg — M Dasan Institute of Tech (2019 – 2023) | CGPA: 7.38
+Full-Stack Software Engineer with 4+ years of experience building scalable React, Node.js, and Python microservices. Focused on performance optimization, automated testing, and reliable cloud deployments.
 
 EXPERIENCE
-Project Intern | Tata Elxsi, Trivandrum (May 2024 – Nov 2024)
-- Developed a memory-efficient Flash Bootloader with real-time debugging, improving ECU startup performance by 25%.
-- Implemented CAN Communication and integrated UDS Protocol (ISO 14229) for automotive diagnostics across multi-ECU networks.
-- Spearheaded system validation testing to ensure compliance with ISO 26262 functional safety standards.
+Software Engineer | CloudScale Labs (Jan 2023 – Present)
+- Architected a TypeScript and Node.js REST API gateway handling 1.8M daily requests, reducing p95 latency by 38%.
+- Built automated CI/CD pipelines with Docker, GitHub Actions, and Kubernetes, cutting deployment time from 45 min to 8 min.
+- Responsible for working on PostgreSQL query tuning and Redis caching across customer dashboards.
+- Mentored 4 junior engineers on unit testing, code review, and agile sprint execution.
 
-Design Intern | Revertech IT Solutions, Kochi (2022 – 2023)
-- Mentored 120+ students in embedded systems development, PCB design, and IoT hardware prototyping.
-- Engineered hardware and firmware for 8+ IoT projects using STM32, ESP32, and Altium Designer.
+Software Developer | BrightData Systems (Jun 2021 – Dec 2022)
+- Developed responsive React analytics views used by 12,000+ monthly active users.
+- Assisted in migrating legacy monolith endpoints to AWS microservices with 99.95% uptime.
+- Team player collaborating closely with product managers to ship 14 customer-requested features.
 
 PROJECTS
-- Low-Cost Kirby-Bauer Machine: Developed an ML model using YOLO v8 to identify diffusion region boundaries with GUI interface.
-- GHBOT (Greenhouse Bot): Designed autonomous agricultural robot for crop harvesting.
-- Handheld Force Measuring Device: STM32-based physiotherapy monitoring system using FSR sensors.
+- OpenMetrics Tracker: Open-source Python & SQL observability dashboard (600+ GitHub stars).
+- FastSearch CLI: Lightweight indexing engine supporting sub-20ms queries.
+
+EDUCATION
+B.S. in Computer Science — University of California, Davis (2017 – 2021) | GPA: 3.82
 
 SKILLS
-Programming: Verilog, Embedded C, C, C++, Python, MATLAB
-Tools: Cadence Virtuoso, Xilinx Vivado, STM32 Cube IDE, Keil, Ansys, Vector CANoe
-Hardware: ARM Cortex, STM32, Arduino, Raspberry Pi, S32K3X4EVB-Q172
-Protocols & Concepts: CAN Bus, UDS Protocol, RTOS, SPI, I2C, VLSI Design, Microfabrication
-    `;
+Languages: JavaScript, TypeScript, Python, SQL, HTML, CSS
+Frameworks & Tools: React, Node.js, PostgreSQL, Redis, Docker, Kubernetes, AWS, Git, REST API, CI/CD, Linux`;
+    $('file-name').textContent = state.fileName;
+    $('file-meta').textContent = `Sample Resume • ${state.resumeText.trim().split(/\s+/).length} words • Ready`;
+    $('file-type-icon').className = 'fa-solid fa-file-lines';
+    $('dropzone').style.display = 'none';
+    $('file-selected-card').style.display = 'flex';
+    $('role-preset').value = 'software';
+    $('job-title-input').value = 'Senior Full-Stack Software Engineer';
+    updateReadyHint();
+    toast('Loaded sample resume — try clicking Sample JD too!');
+}
+
+function loadSampleJD() {
+    $('role-preset').value = 'software';
+    $('job-title-input').value = 'Senior Full-Stack Software Engineer';
+    $('job-desc-input').value = `We are seeking a Senior Full-Stack Software Engineer to design and scale our core cloud platform.
+Requirements:
+- 4+ years building production applications with TypeScript, JavaScript, React, and Node.js.
+- Strong experience designing REST API and GraphQL services backed by PostgreSQL and Redis.
+- Hands-on experience with AWS, Docker, Kubernetes, Terraform, and CI/CD pipelines.
+- Track record in System Design, Microservices, Unit Testing, and observability (Prometheus/Grafana).
+- Excellent communication, Agile collaboration, and leadership mentoring engineers.`;
+    toast('Sample job description loaded!');
 }
 
 /* --------------------------------------------------------------------------
-   4. Analysis & Execution
+   4. Deterministic ATS Scoring Engine
    -------------------------------------------------------------------------- */
-function runResumeAnalysis() {
-    if (!consumeCredit()) return;
-
-    const loadingSection = document.getElementById('loading-section');
-    const uploadSection = document.getElementById('upload-section');
-    const resultsSection = document.getElementById('results-section');
-    const progressFill = document.getElementById('loading-progress');
-    const statusText = document.getElementById('loading-status-text');
-
-    uploadSection.style.display = 'none';
-    loadingSection.style.display = 'block';
-    resultsSection.style.display = 'none';
-
-    let progress = 0;
-    const steps = [
-        "Extracting text structure & headers...",
-        "Auditing ATS keyword density...",
-        "Scanning action verbs & impact metrics...",
-        "Evaluating section completeness...",
-        "Generating AI rewrites & verdict..."
-    ];
-
-    let stepIdx = 0;
-    const interval = setInterval(() => {
-        progress += 20;
-        progressFill.style.width = `${progress}%`;
-        if (steps[stepIdx]) statusText.textContent = steps[stepIdx];
-        stepIdx++;
-
-        if (progress >= 100) {
-            clearInterval(interval);
-            setTimeout(() => {
-                const analysisResult = analyzeText(currentParsedText);
-                lastAnalysisResult = analysisResult;
-                renderResults(analysisResult);
-                loadingSection.style.display = 'none';
-                resultsSection.style.display = 'block';
-            }, 500);
-        }
-    }, 450);
-}
-
-function analyzeText(text) {
-    const textUpper = text.toUpperCase();
-    const typedCategory = document.getElementById('job-category-text').value.trim() || 'Software Engineering';
-    const targetDesc = document.getElementById('job-description-text').value.trim();
-
-    // Extract target keywords dynamically from typed role category
-    let targetKeywords = [...BASE_KEYWORDS];
-    const categoryWords = typedCategory.match(/\b[A-Za-z]{3,}\b/g) || [];
-    categoryWords.forEach(w => {
-        if (!targetKeywords.includes(w)) targetKeywords.push(w);
-    });
-
-    if (targetDesc.length > 20) {
-        const words = targetDesc.match(/\b[A-Za-z]{3,}\b/g) || [];
-        const unique = [...new Set(words.map(w => w.toUpperCase()))];
-        const commonTech = ["PYTHON", "JAVA", "API", "CLOUD", "SQL", "SYSTEM", "DESIGN", "LEADERSHIP", "DATA", "MANAGEMENT", "PROJECT"];
-        commonTech.forEach(k => { if (unique.includes(k)) targetKeywords.push(k); });
+function startAnalysis() {
+    const text = (state.inputMode === 'paste' ? $('resume-paste-text').value : state.resumeText).trim();
+    if (text.length < 40) {
+        toast('Please upload a resume PDF/DOCX/TXT or paste at least 40 characters first.');
+        return;
     }
 
-    let foundKeywords = [];
-    let missingKeywords = [];
+    $('hero-section').style.display = 'none';
+    $('workspace-section').style.display = 'none';
+    $('results-section').style.display = 'none';
+    $('loading-section').style.display = 'block';
 
-    targetKeywords.forEach(kw => {
-        if (textUpper.includes(kw.toUpperCase())) {
-            if (!foundKeywords.includes(kw)) foundKeywords.push(kw);
-        } else {
-            if (!missingKeywords.includes(kw)) missingKeywords.push(kw);
-        }
-    });
-
-    const keywordScore = Math.min(Math.round((foundKeywords.length / Math.max(targetKeywords.length, 8)) * 100), 100);
-
-    let foundVerbs = [];
-    ACTION_VERBS.forEach(verb => {
-        if (textUpper.includes(verb.toUpperCase())) foundVerbs.push(verb);
-    });
-
-    const metricMatches = text.match(/(\d+%\s*|\$\d+|\d+\+|\d+x|\d+\s*users|\d+\s*students|\d+\s*projects)/gi) || [];
-    const impactScore = Math.min(Math.round((metricMatches.length * 15) + (foundVerbs.length * 8)), 100);
-
-    const requiredSections = [
-        { name: "Contact Info", keys: ["EMAIL", "PHONE", "LINKEDIN", "GITHUB", "@"] },
-        { name: "Summary / Objective", keys: ["SUMMARY", "OBJECTIVE", "PROFILE", "ABOUT"] },
-        { name: "Work Experience", keys: ["EXPERIENCE", "WORK", "EMPLOYMENT", "INTERNSHIP", "HISTORY"] },
-        { name: "Education", keys: ["EDUCATION", "DEGREE", "UNIVERSITY", "COLLEGE", "CGPA", "GPA"] },
-        { name: "Skills", keys: ["SKILLS", "TECHNOLOGIES", "TOOLS", "PROGRAMMING", "COMPETENCIES"] },
-        { name: "Projects", keys: ["PROJECTS", "PORTFOLIO", "DEVELOPMENT"] }
+    const steps = [
+        [20, 'Extracting plain-text reading order...'],
+        [45, 'Matching target keywords & skills...'],
+        [70, 'Auditing sections, dates & ATS parseability...'],
+        [92, 'Scoring impact metrics & weak bullets...'],
+        [100, 'Finalizing ATS report...'],
     ];
+    let i = 0;
+    const timer = setInterval(() => {
+        const [pct, msg] = steps[i];
+        $('loading-fill').style.width = `${pct}%`;
+        $('loading-title').textContent = msg;
+        i++;
+        if (i >= steps.length) {
+            clearInterval(timer);
+            setTimeout(() => {
+                const res = analyzeResume(text, $('job-desc-input').value.trim(), $('role-preset').value, $('job-title-input').value.trim());
+                state.prevScore = state.history.length ? state.history[0].score : null;
+                state.lastResult = res;
+                saveHistoryEntry(res);
+                renderResults(res);
+                $('loading-section').style.display = 'none';
+                $('results-section').style.display = 'flex';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }, 220);
+        }
+    }, 150);
+}
 
-    let sectionScores = [];
-    let foundSectionsCount = 0;
+function extractTargetKeywords(jdText, preset, jobTitle) {
+    if (jdText && jdText.length >= 30) {
+        // Combine curated tech/skill dictionary matches + top repeated JD terms
+        const jdLower = jdText.toLowerCase();
+        const found = [];
+        const addUnique = (term) => {
+            const norm = term.toLowerCase();
+            if (found.some((x) => x.toLowerCase() === norm)) return;
+            // Skip sub-tokens (e.g. "REST", "API", "CI", "CD") already covered by multi-word skills ("REST API", "CI/CD")
+            if (/^[A-Z0-9]{2,4}$/.test(term) && found.some((x) => x.length > term.length && new RegExp(`(^|[^a-z0-9])${norm}([^a-z0-9]|$)`, 'i').test(x))) return;
+            found.push(term);
+        };
 
-    requiredSections.forEach(sec => {
-        let isFound = sec.keys.some(k => textUpper.includes(k));
-        if (isFound) foundSectionsCount++;
-        sectionScores.push({
-            name: sec.name,
-            score: isFound ? (sec.name === "Contact Info" ? 100 : Math.floor(Math.random() * 15) + 85) : 40,
-            status: isFound ? "Present" : "Missing / Needs Header"
+        // 1. Check all role banks for exact multi-word skills appearing in JD
+        Object.values(ROLE_BANKS).flat().forEach((kw) => {
+            const escKw = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            if (new RegExp(`(^|[^a-z0-9+#])${escKw}([^a-z0-9+#]|$)`, 'i').test(jdText)) {
+                addUnique(kw);
+            }
         });
+
+        // 2. Also add capitalized tech/acronyms & high-frequency domain tokens from JD
+        const freq = {};
+        const tokens = jdText.match(/\b[A-Za-z][A-Za-z0-9+#.\-]{1,}\b/g) || [];
+        tokens.forEach((tok) => {
+            const clean = tok.replace(/^[.\-]+|[.\-]+$/g, '');
+            const low = clean.toLowerCase();
+            if (clean.length < 2 || STOPWORDS.has(low) || /^\d+$/.test(clean)) return;
+            // Boost acronyms (AWS, ETL, API, NLP) and capitalized tools
+            const isAcronym = /^[A-Z0-9]{2,}$/.test(clean);
+            const isTitle = /^[A-Z][a-z]+[A-Z]/.test(clean) || /[+#]/.test(clean);
+            if (isAcronym || isTitle) addUnique(clean);
+            if (low.length >= 4) freq[low] = (freq[low] || 0) + 1;
+        });
+
+        Object.entries(freq)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 12)
+            .forEach(([word, cnt]) => {
+                if (cnt >= 2 && found.length < 28) addUnique(word.charAt(0).toUpperCase() + word.slice(1));
+            });
+
+        // Keep max 28 crisp keywords
+        return { keywords: found.slice(0, 28), source: 'Job Description' };
+    }
+
+    const bank = [...(ROLE_BANKS[preset] || ROLE_BANKS.general)];
+    if (jobTitle) {
+        (jobTitle.match(/\b[A-Za-z]{4,}\b/g) || []).forEach((w) => {
+            if (!STOPWORDS.has(w.toLowerCase()) && !bank.some((b) => b.toLowerCase() === w.toLowerCase())) {
+                bank.push(w);
+            }
+        });
+    }
+    return { keywords: bank, source: `Role Profile (${$('role-preset').selectedOptions[0].text})` };
+}
+
+function analyzeResume(text, jdText, preset, jobTitle) {
+    const low = text.toLowerCase();
+    const words = text.trim() ? text.trim().split(/\s+/) : [];
+    const wordCount = words.length;
+    const estPages = Math.max(1, Math.ceil(wordCount / 520));
+
+    // 1. Keyword Match (35% weight)
+    const { keywords, source: kwSource } = extractTargetKeywords(jdText, preset, jobTitle);
+    const matchedKeywords = [];
+    const missingKeywords = [];
+    keywords.forEach((kw) => {
+        const escKw = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(^|[^a-z0-9+#])${escKw}([^a-z0-9+#]|$)`, 'i');
+        if (re.test(text)) matchedKeywords.push(kw);
+        else missingKeywords.push(kw);
+    });
+    const keywordScore = keywords.length ? Math.round((matchedKeywords.length / keywords.length) * 100) : 70;
+
+    // 2. Contact & Sections Completeness (20% weight)
+    const hasEmail = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(text);
+    const hasPhone = /(\+?\d[\d\s\-()]{7,}\d)/.test(text);
+    const hasLinkedIn = /linkedin\.com|linkedin/i.test(text);
+    const hasGitHub = /github\.com|github|gitlab|portfolio|behance|dribbble/i.test(text);
+
+    const sections = [
+        { name: 'Contact Details', found: hasEmail && hasPhone, detail: `${hasEmail ? 'Email ✓' : 'Email missing'} • ${hasPhone ? 'Phone ✓' : 'Phone missing'} • ${hasLinkedIn ? 'LinkedIn ✓' : 'LinkedIn missing'}` },
+        { name: 'Summary / Profile', found: /\b(summary|objective|profile|about me|professional summary)\b/i.test(text), detail: 'Concise 2–3 line pitch near top of resume' },
+        { name: 'Work Experience', found: /\b(experience|employment|work history|internships?|career history)\b/i.test(text), detail: 'Reverse-chronological roles with dates & impact' },
+        { name: 'Education', found: /\b(education|university|college|b\.?s\.?|m\.?s\.?|b\.?tech|m\.?tech|ph\.?d|bachelor|master|gpa|cgpa)\b/i.test(text), detail: 'Degree, institution, graduation year' },
+        { name: 'Skills', found: /\b(skills|technical skills|technologies|tools|competencies|languages)\b/i.test(text), detail: 'Grouped hard skills matching target JD' },
+        { name: 'Projects / Publications', found: /\b(projects|portfolio|publications|open[- ]source|certifications?|awards?)\b/i.test(text), detail: 'Concrete shipped work or credentials' },
+    ];
+    const foundSecCount = sections.filter((s) => s.found).length;
+    const sectionScore = Math.round((foundSecCount / sections.length) * 100);
+
+    // 3. Action Verbs & Measurable Impact (20% weight)
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const bullets = lines.filter((l) => /^([•\-*▪◦‣]|\d+\.)\s+/.test(l) || (l.length >= 45 && l.length <= 260 && /^[A-Z]/.test(l) && /\b(developed|built|led|managed|created|designed|implemented|reduced|increased|assisted|responsible|worked|helped|mentored|architected|engineered|optimized)\b/i.test(l)));
+    const uniqueBullets = [...new Set(bullets)].slice(0, 14);
+
+    const foundVerbs = ACTION_VERBS.filter((v) => new RegExp(`\\b${v}\\b`, 'i').test(text));
+    const metricMatches = text.match(/(\d+(?:\.\d+)?\s*%|\$\s?\d[\d,.kmb]*|\b\d{1,3}(?:,\d{3})+\+?|\b\d+\s?(?:x|×|ms|sec|min|hrs|users|customers|engineers|students|features|projects|requests|stars|days)\b)/gi) || [];
+    const weakFound = WEAK_PHRASES.filter((p) => low.includes(p));
+
+    const metricScorePart = Math.min(metricMatches.length / 6, 1) * 55;
+    const verbScorePart = Math.min(foundVerbs.length / 8, 1) * 45;
+    const impactScore = Math.max(0, Math.min(100, Math.round(metricScorePart + verbScorePart - weakFound.length * 4)));
+
+    // 4. Bullet Audit (real lines from user resume!)
+    const bulletAudit = uniqueBullets.map((raw) => {
+        const clean = raw.replace(/^([•\-*▪◦‣]|\d+\.)\s+/, '').trim();
+        const startsStrong = ACTION_VERBS.some((v) => new RegExp(`^${v}\\b`, 'i').test(clean));
+        const hasMetric = /(\d+%|\$\d|\d+\+|\d+x|\d+\s?(?:ms|min|users|requests|features|students|engineers|stars|uptime))/i.test(clean);
+        const hasWeak = WEAK_PHRASES.find((p) => clean.toLowerCase().includes(p));
+        const issues = [];
+        let tip = 'Strong, quantified, action-led bullet — keep this!';
+        if (hasWeak) issues.push(`Weak phrase: "${hasWeak}"`);
+        if (!startsStrong) issues.push('Does not start with a strong action verb');
+        if (!hasMetric) issues.push('Missing measurable metric (%, $, time, scale)');
+        if (clean.length > 190) issues.push('Long bullet (>190 chars) — tighten for readability');
+
+        if (issues.length) {
+            const suggestedVerb = startsStrong ? clean.split(/\s+/)[0] : 'Engineered';
+            const hints = [];
+            if (hasWeak) hints.push(`Replace "${hasWeak}" with a direct verb like "${suggestedVerb}" or "Spearheaded"`);
+            else if (!startsStrong) hints.push(`Open with a strong action verb (e.g., "Architected", "Delivered", "Optimized")`);
+            if (!hasMetric) hints.push('Add a quantified result (e.g., "reducing time by X%", "serving N+ users", or "saving $Y")');
+            tip = hints.join('. ') + '.';
+        }
+        return { text: clean, strong: issues.length === 0, issues, tip };
     });
 
-    const completenessScore = Math.round((foundSectionsCount / requiredSections.length) * 100);
-    const overallScore = Math.round((keywordScore * 0.35) + (impactScore * 0.25) + (completenessScore * 0.25) + 15);
-    const finalScore = Math.min(Math.max(overallScore, 45), 98);
+    // 5. ATS Parseability & Formatting Diagnostics (15% weight)
+    const hasDates = /\b(19|20)\d{2}\b/.test(text);
+    const hasFirstPerson = (text.match(/\b(I|me|my|myself)\b/g) || []).length;
+    const garbledChars = (text.match(/[□■◆◇]/g) || []).length;
+    const goodLength = wordCount >= 250 && wordCount <= 950;
+    const parseChecks = [
+        { title: 'Text Extraction Quality', status: garbledChars === 0 ? 'pass' : 'fail', note: garbledChars === 0 ? 'Clean UTF-8 text — zero garbled glyphs detected' : `${garbledChars} unreadable character(s) found (avoid custom icon fonts)` },
+        { title: 'Email & Phone Parseable', status: (hasEmail && hasPhone) ? 'pass' : 'fail', note: (hasEmail && hasPhone) ? 'Standard email & phone detected cleanly' : 'Include both a standard email address and phone number in plain text' },
+        { title: 'Professional Profile Link', status: (hasLinkedIn || hasGitHub) ? 'pass' : 'warn', note: (hasLinkedIn || hasGitHub) ? 'LinkedIn / GitHub / portfolio URL detected' : 'Add LinkedIn or GitHub URL for recruiter verification' },
+        { title: 'Word Count & Page Length', status: goodLength ? 'pass' : 'warn', note: `${wordCount} words (~${estPages} page${estPages > 1 ? 's' : ''}). Ideal ATS range: 300–900 words (1–2 pages)` },
+        { title: 'Employment Dates Detected', status: hasDates ? 'pass' : 'warn', note: hasDates ? 'Standard 4-digit years detected for timeline parsing' : 'Add clear MM/YYYY – MM/YYYY date ranges' },
+        { title: 'No First-Person Pronouns', status: hasFirstPerson === 0 ? 'pass' : 'warn', note: hasFirstPerson === 0 ? 'Objective third-person style throughout' : `Found ${hasFirstPerson} instance(s) of I / me / my — omit pronouns in bullets` },
+        { title: 'Buzzword & Cliché Check', status: weakFound.length === 0 ? 'pass' : 'warn', note: weakFound.length === 0 ? 'Zero clichés detected' : `Found ${weakFound.length}: ${weakFound.slice(0, 3).join(', ')}` },
+        { title: 'Action-Verb Bullet Ratio', status: bulletAudit.length && bulletAudit.filter((b) => b.strong).length / bulletAudit.length >= 0.5 ? 'pass' : 'warn', note: `${bulletAudit.filter((b) => b.strong).length}/${bulletAudit.length} audited bullets meet full Action + Metric standard` },
+    ];
+    const parseScore = Math.round(parseChecks.reduce((acc, c) => acc + (c.status === 'pass' ? 100 : (c.status === 'warn' ? 65 : 25)), 0) / parseChecks.length);
 
-    let grade = "C";
-    let verdict = "Needs Improvement";
-    if (finalScore >= 90) { grade = "A+"; verdict = "Top 5% Outstanding ATS Match"; }
-    else if (finalScore >= 80) { grade = "A"; verdict = "Strong Professional Resume"; }
-    else if (finalScore >= 70) { grade = "B+"; verdict = "Good, with minor keyword gaps"; }
-    else if (finalScore >= 60) { grade = "B"; verdict = "Average ATS Match"; }
+    // 6. Writing Clarity Score (10% weight)
+    const clarityScore = Math.max(30, Math.min(100, Math.round(
+        100 - weakFound.length * 10 - Math.min(hasFirstPerson, 6) * 5 - (goodLength ? 0 : 12)
+    )));
 
+    // Final weighted deterministic score (0–100, NO random numbers!)
+    const score = Math.max(15, Math.min(100, Math.round(
+        keywordScore * 0.35 +
+        sectionScore * 0.20 +
+        impactScore * 0.20 +
+        parseScore * 0.15 +
+        clarityScore * 0.10
+    )));
+
+    let grade = 'D', verdict = 'Major Optimization Needed';
+    if (score >= 90) { grade = 'A+'; verdict = 'Outstanding ATS Match'; }
+    else if (score >= 82) { grade = 'A'; verdict = 'Strong ATS Readiness'; }
+    else if (score >= 74) { grade = 'B+'; verdict = 'Competitive — Close Small Gaps'; }
+    else if (score >= 65) { grade = 'B'; verdict = 'Good Base, Needs Tailoring'; }
+    else if (score >= 52) { grade = 'C'; verdict = 'Moderate Match — Add Keywords & Metrics'; }
+
+    // Strengths & Priority Fixes
     const strengths = [];
-    const weaknesses = [];
+    const fixes = [];
+    if (keywordScore >= 70) strengths.push(`Strong keyword coverage: ${matchedKeywords.length}/${keywords.length} (${keywordScore}%) matched against ${kwSource}.`);
+    else fixes.push(`Add missing high-priority keywords (${missingKeywords.slice(0, 5).join(', ')}) naturally in Skills and Experience.`);
 
-    if (foundKeywords.length >= 5) strengths.push(`Found ${foundKeywords.length} key industry terms including ${foundKeywords.slice(0, 3).join(', ')}.`);
-    if (metricMatches.length >= 3) strengths.push(`Strong use of quantified results (${metricMatches.slice(0, 3).join(', ')}).`);
-    if (foundVerbs.length >= 4) strengths.push(`Good action verbs used (${foundVerbs.slice(0, 3).join(', ')}).`);
-    if (foundSectionsCount >= 5) strengths.push("Clean section structure with standard ATS-recognized headers.");
+    if (metricMatches.length >= 4) strengths.push(`Quantifies impact effectively (${metricMatches.length} measurable results found, e.g., ${metricMatches.slice(0, 3).join(', ')}).`);
+    else fixes.push(`Only ${metricMatches.length} quantified metric(s) found — add %, $, time saved, or scale to top bullets.`);
 
-    if (missingKeywords.length > 0) weaknesses.push(`Missing important target keywords for ${typedCategory}: ${missingKeywords.slice(0, 4).join(', ')}.`);
-    if (metricMatches.length < 3) weaknesses.push("Add more quantifiable numbers, percentages, or metric outcomes to your experience bullet points.");
-    if (!textUpper.includes("LINKEDIN") && !textUpper.includes("GITHUB")) weaknesses.push("Missing professional profile links (LinkedIn or GitHub URL).");
+    if (foundVerbs.length >= 5) strengths.push(`Strong action vocabulary (${foundVerbs.slice(0, 5).join(', ')}).`);
+    else fixes.push(`Expand action verbs (currently ${foundVerbs.length}) — start each bullet with a strong verb like Engineered, Delivered, or Reduced.`);
+
+    if (foundSecCount >= 5) strengths.push(`Standard ATS section structure (${foundSecCount}/${sections.length} core sections detected).`);
+    else fixes.push(`Missing standard sections: ${sections.filter((s) => !s.found).map((s) => s.name).join(', ')}.`);
+
+    if (weakFound.length > 0) fixes.push(`Remove weak clichés: ${weakFound.slice(0, 4).join(', ')}.`);
+    if (!hasEmail || !hasPhone) fixes.push('Ensure both email and phone number appear cleanly in the header text.');
+    if (!goodLength) fixes.push(`Adjust length (${wordCount} words) closer to the 300–900 word sweet spot.`);
+    if (strengths.length === 0) strengths.push('Plain-text content extracted successfully and ready for iterative optimization.');
 
     return {
-        score: finalScore,
-        grade,
-        verdict,
-        keywordScore,
-        impactScore,
-        completenessScore,
-        foundKeywords,
-        missingKeywords,
-        foundVerbs,
-        sectionScores,
-        strengths,
-        weaknesses,
-        rawText: text,
-        typedCategory
+        timestamp: new Date().toISOString(),
+        fileName: state.fileName || 'Resume',
+        roleLabel: jobTitle || $('role-preset').selectedOptions[0].text,
+        kwSource,
+        score, grade, verdict,
+        pillars: [
+            { label: 'Keyword Match', score: keywordScore, weight: '35%', color: 'var(--cyan)' },
+            { label: 'Sections & Contact', score: sectionScore, weight: '20%', color: 'var(--emerald)' },
+            { label: 'Impact & Verbs', score: impactScore, weight: '20%', color: 'var(--indigo)' },
+            { label: 'ATS Parseability', score: parseScore, weight: '15%', color: '#38bdf8' },
+            { label: 'Clarity & Tone', score: clarityScore, weight: '10%', color: 'var(--amber)' },
+        ],
+        wordCount, estPages, metricCount: metricMatches.length,
+        matchedKeywords, missingKeywords, foundVerbs, weakFound,
+        sections, parseChecks, bulletAudit,
+        strengths, fixes, rawText: text,
     };
 }
 
-function renderResults(res) {
-    const scoreNum = document.getElementById('score-number');
-    const scoreGrade = document.getElementById('score-grade-badge');
-    const scoreVerdict = document.getElementById('score-verdict');
-    const radialBar = document.getElementById('radial-bar');
+/* --------------------------------------------------------------------------
+   5. Render Results
+   -------------------------------------------------------------------------- */
+function renderResults(r) {
+    $('score-value').textContent = r.score;
+    $('score-grade').textContent = `Grade ${r.grade}`;
+    $('score-verdict').textContent = r.verdict;
+    $('score-role-label').textContent = `Target: ${r.roleLabel} • ${r.fileName}`;
 
-    scoreNum.textContent = res.score;
-    scoreGrade.textContent = `Grade ${res.grade}`;
-    scoreVerdict.textContent = res.verdict;
+    // Score arc color & animation
+    const circ = 2 * Math.PI * 58; // 364.42
+    const arc = $('gauge-arc');
+    arc.style.stroke = r.score >= 80 ? 'var(--emerald)' : (r.score >= 65 ? 'var(--cyan)' : (r.score >= 50 ? 'var(--amber)' : 'var(--rose)'));
+    arc.style.strokeDashoffset = circ;
+    requestAnimationFrame(() => { arc.style.strokeDashoffset = circ * (1 - r.score / 100); });
 
-    const offset = 326.7 - (326.7 * res.score / 100);
-    radialBar.style.strokeDashoffset = offset;
+    // Delta vs previous scan
+    const deltaEl = $('score-delta');
+    if (state.prevScore !== null && state.prevScore !== r.score) {
+        const diff = r.score - state.prevScore;
+        deltaEl.style.display = 'inline-flex';
+        deltaEl.className = `score-delta ${diff > 0 ? 'up' : 'down'}`;
+        deltaEl.innerHTML = `<i class="fa-solid fa-arrow-${diff > 0 ? 'up' : 'down'}"></i> ${diff > 0 ? '+' : ''}${diff} pts vs last scan`;
+    } else {
+        deltaEl.style.display = 'none';
+    }
 
-    document.getElementById('qstat-keywords').textContent = `${res.keywordScore}%`;
-    document.getElementById('qstat-impact').textContent = `${res.impactScore}%`;
-    document.getElementById('qstat-completeness').textContent = `${res.completenessScore}%`;
-    document.getElementById('qstat-ats-parse').textContent = `${Math.min(res.score + 5, 99)}%`;
-
-    document.getElementById('audit-summary-text').innerHTML = `
-        Your resume achieved an <strong>ATS Compatibility Score of ${res.score}% (${res.grade})</strong> for the target role <strong>"${res.typedCategory}"</strong>. 
-        It demonstrates ${res.foundKeywords.length} core keywords and ${res.foundVerbs.length} action verbs.
-    `;
-
-    document.getElementById('list-strengths').innerHTML = res.strengths.map(s => `<li><i class="fa-solid fa-check text-emerald"></i> ${s}</li>`).join('');
-    document.getElementById('list-weaknesses').innerHTML = res.weaknesses.map(w => `<li><i class="fa-solid fa-triangle-exclamation text-amber"></i> ${w}</li>`).join('');
-
-    document.getElementById('found-keywords-count').textContent = res.foundKeywords.length;
-    document.getElementById('found-keywords-chips').innerHTML = res.foundKeywords.map(k => `<span class="chip-tag">${k}</span>`).join('');
-
-    document.getElementById('missing-keywords-count').textContent = res.missingKeywords.length;
-    document.getElementById('missing-keywords-chips').innerHTML = res.missingKeywords.map(k => `<span class="chip-tag missing">+ ${k}</span>`).join('');
-
-    document.getElementById('action-verbs-chips').innerHTML = res.foundVerbs.map(v => `<span class="chip-tag verb">${v}</span>`).join('');
-
-    document.getElementById('sections-breakdown-list').innerHTML = res.sectionScores.map(sec => `
-        <div class="section-score-item">
-            <div class="sec-score-header">
-                <span>${sec.name}</span>
-                <span class="${sec.score >= 80 ? 'text-emerald' : 'text-amber'}">${sec.score}% (${sec.status})</span>
-            </div>
-            <div class="sec-bar-bg">
-                <div class="sec-bar-fill" style="width: ${sec.score}%"></div>
-            </div>
+    // 5-Pillar Horizontal Bars
+    $('pillar-bars').innerHTML = r.pillars.map((p) => `
+        <div class="pillar-row">
+            <span class="pillar-label">${esc(p.label)} <span class="muted">(${p.weight})</span></span>
+            <div class="pillar-track"><div class="pillar-fill" style="width:${p.score}%; background:${p.color};"></div></div>
+            <span class="pillar-val">${p.score}%</span>
         </div>
     `).join('');
 
-    document.getElementById('bullet-rewrites-container').innerHTML = `
-        <div class="rewrite-card">
-            <div class="original">Original: "Responsible for developing flash bootloader and CAN software."</div>
-            <div class="improved"><i class="fa-solid fa-circle-check text-emerald"></i> Improved: "Spearheaded memory-efficient Flash Bootloader development in Embedded C, reducing ECU startup latency by 25% across multi-CAN diagnostic nodes."</div>
-        </div>
-        <div class="rewrite-card">
-            <div class="original">Original: "Taught microcontrollers and hardware design to students."</div>
-            <div class="improved"><i class="fa-solid fa-circle-check text-emerald"></i> Improved: "Mentored 120+ engineering students in hands-on STM32 hardware prototyping, PCB layout design, and RTOS firmware integration."</div>
-        </div>
-        <div class="rewrite-card">
-            <div class="original">Original: "Worked on machine learning model for medical project."</div>
-            <div class="improved"><i class="fa-solid fa-circle-check text-emerald"></i> Improved: "Architected a YOLO v8 computer vision pipeline with Python GUI to automate diffusion region boundary recognition with 94% precision."</div>
-        </div>
+    // Meta Strip
+    $('meta-items').innerHTML = `
+        <span class="meta-pill"><i class="fa-solid fa-file-word"></i> ${r.wordCount} words (~${r.estPages}p)</span>
+        <span class="meta-pill"><i class="fa-solid fa-key"></i> ${r.matchedKeywords.length}/${r.matchedKeywords.length + r.missingKeywords.length} keywords</span>
+        <span class="meta-pill"><i class="fa-solid fa-chart-line"></i> ${r.metricCount} metrics</span>
+        <span class="meta-pill"><i class="fa-solid fa-bolt"></i> ${r.foundVerbs.length} action verbs</span>
     `;
 
-    document.getElementById('btn-rescan-new').onclick = () => {
-        document.getElementById('results-section').style.display = 'none';
-        document.getElementById('upload-section').style.display = 'block';
+    // Overview Tab
+    $('executive-summary').innerHTML = `
+        Your resume scored <strong>${r.score}/100 (Grade ${esc(r.grade)})</strong> against <strong>${esc(r.kwSource)}</strong> for <strong>${esc(r.roleLabel)}</strong>.
+        Matched <strong>${r.matchedKeywords.length}</strong> target keywords, <strong>${r.foundVerbs.length}</strong> strong action verbs, and <strong>${r.metricCount}</strong> measurable impact indicators.
+        ${r.missingKeywords.length ? `Top missing keywords to integrate: <strong>${esc(r.missingKeywords.slice(0, 4).join(', '))}</strong>.` : 'Excellent keyword alignment!'}
+    `;
+    $('strengths-count').textContent = r.strengths.length;
+    $('fixes-count').textContent = r.fixes.length;
+    $('strengths-list').innerHTML = r.strengths.map((s) => `<li><i class="fa-solid fa-check" style="color:var(--emerald); margin-top:3px;"></i><span>${esc(s)}</span></li>`).join('');
+    $('fixes-list').innerHTML = r.fixes.map((f) => `<li><i class="fa-solid fa-circle-exclamation" style="color:var(--amber); margin-top:3px;"></i><span>${esc(f)}</span></li>`).join('');
+
+    // Keywords Tab
+    $('tab-kw-badge').textContent = `${r.matchedKeywords.length}/${r.matchedKeywords.length + r.missingKeywords.length}`;
+    $('kw-source-note').innerHTML = `Matched against <strong>${esc(r.kwSource)}</strong> (${r.matchedKeywords.length + r.missingKeywords.length} target terms).`;
+    $('matched-count').textContent = r.matchedKeywords.length;
+    $('missing-count').textContent = r.missingKeywords.length;
+    $('verbs-count').textContent = r.foundVerbs.length;
+    $('buzz-count').textContent = r.weakFound.length;
+
+    $('matched-chips').innerHTML = r.matchedKeywords.map((k) => `<span class="chip ok">✓ ${esc(k)}</span>`).join('') || '<span class="muted">None matched yet.</span>';
+    $('missing-chips').innerHTML = r.missingKeywords.map((k) => `<span class="chip miss">+ ${esc(k)}</span>`).join('') || '<span class="muted">Zero missing target keywords!</span>';
+    $('verb-chips').innerHTML = r.foundVerbs.map((v) => `<span class="chip verb">${esc(v)}</span>`).join('') || '<span class="muted">Add stronger opening verbs.</span>';
+    $('buzz-chips').innerHTML = r.weakFound.map((b) => `<span class="chip warn">⚠ ${esc(b)}</span>`).join('') || '<span class="muted">Clean — no weak clichés detected!</span>';
+
+    $('btn-copy-missing').onclick = () => {
+        navigator.clipboard.writeText(r.missingKeywords.join(', '));
+        toast('Copied missing keywords to clipboard!');
+    };
+
+    // ATS Checks Tab
+    $('section-list').innerHTML = r.sections.map((s) => `
+        <div class="check-card">
+            <div><strong>${esc(s.name)}</strong><small>${esc(s.detail)}</small></div>
+            <span class="status-badge ${s.found ? 'pass' : 'fail'}">${s.found ? 'PASS' : 'MISSING'}</span>
+        </div>
+    `).join('');
+    $('parse-checks-list').innerHTML = r.parseChecks.map((c) => `
+        <div class="check-card">
+            <div><strong>${esc(c.title)}</strong><small>${esc(c.note)}</small></div>
+            <span class="status-badge ${c.status}">${c.status.toUpperCase()}</span>
+        </div>
+    `).join('');
+
+    // Bullet Audit Tab (real extracted bullets!)
+    $('bullet-audit-list').innerHTML = r.bulletAudit.length
+        ? r.bulletAudit.map((b) => `
+            <div class="bullet-card ${b.strong ? 'strong' : ''}">
+                <div class="bullet-orig">${esc(b.text)}</div>
+                <div class="bullet-tags">
+                    ${b.strong
+                        ? '<span class="status-badge pass">STRONG BULLET</span>'
+                        : b.issues.map((iss) => `<span class="status-badge warn">${esc(iss)}</span>`).join('')}
+                </div>
+                <div class="bullet-tip"><i class="fa-solid fa-lightbulb"></i> ${esc(b.tip)}</div>
+            </div>
+        `).join('')
+        : '<div class="muted">No bullet lines detected — format experience highlights with leading bullets (<code>-</code> or <code>•</code>) for optimal ATS readability.</div>';
+
+    // Optional Gemini Rewrite Button
+    const hasGemini = Boolean(localStorage.getItem('gemini_api_key')) && localStorage.getItem('resume_ai_mode') === 'gemini';
+    $('btn-run-ai-rewrites').style.display = hasGemini ? 'inline-flex' : 'none';
+    $('btn-run-ai-rewrites').onclick = () => runGeminiRewrites(r);
+
+    // Plain-Text View
+    $('parsed-text-preview').textContent = r.rawText;
+    $('btn-copy-text').onclick = () => {
+        navigator.clipboard.writeText(r.rawText);
+        toast('Copied extracted plain text!');
+    };
+
+    // Reset & welcome chat
+    $('chat-messages').innerHTML = `<div class="msg bot">Scan complete! Your score is <strong>${r.score}/100 (${esc(r.grade)})</strong>. Ask me how to close your keyword gap, strengthen weak bullets, or raise your score above 90.</div>`;
+
+    $('btn-rescan').onclick = () => {
+        $('results-section').style.display = 'none';
+        $('hero-section').style.display = 'block';
+        $('workspace-section').style.display = 'block';
     };
 }
 
 /* --------------------------------------------------------------------------
-   5. Interactive Chat & Utilities
+   6. Tabs, Chat, Optional Gemini & Exports
    -------------------------------------------------------------------------- */
-function initChatAssistant() {
-    const chatForm = document.getElementById('chat-form');
-    const chatInput = document.getElementById('chat-input');
-    const messagesBox = document.getElementById('chat-messages');
-
-    if (!chatForm) return;
-
-    chatForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const query = chatInput.value.trim();
-        if (!query) return;
-
-        appendMessage(query, 'user-msg');
-        chatInput.value = "";
-
-        setTimeout(() => {
-            let botReply = generateAIReply(query);
-            appendMessage(botReply, 'bot-msg');
-            messagesBox.scrollTop = messagesBox.scrollHeight;
-        }, 600);
-    });
-
-    function appendMessage(text, className) {
-        const msgDiv = document.createElement('div');
-        msgDiv.className = `chat-msg ${className}`;
-        msgDiv.innerHTML = text;
-        messagesBox.appendChild(msgDiv);
-        messagesBox.scrollTop = messagesBox.scrollHeight;
-    }
-
-    function generateAIReply(q) {
-        const qUpper = q.toUpperCase();
-        if (qUpper.includes("SUMMARY") || qUpper.includes("OBJECTIVE")) {
-            return "<strong>Suggested Professional Summary:</strong><br><em>'Driven PhD Scholar and Hardware Engineer with expertise in MEMS microfabrication, embedded firmware (C/C++), and automotive CAN/UDS diagnostics. Proven record delivering high-precision hardware systems and mentoring 120+ engineers.'</em>";
-        } else if (qUpper.includes("KEYWORD") || qUpper.includes("MISSING")) {
-            const missing = lastAnalysisResult ? lastAnalysisResult.missingKeywords.slice(0, 3).join(', ') : 'RTOS, System Design, CI/CD';
-            return `Based on your analysis, try integrating these missing target keywords: <strong>${missing}</strong> into your Skills and Experience bullet points.`;
-        } else {
-            return `Great question! To optimize your resume for ATS scanners, ensure your bullet points start with strong action verbs (e.g., <em>Engineered, Spearheaded, Optimized</em>) and quantify your impact with numbers.`;
-        }
-    }
-}
-
-function initSettingsModal() {
-    const modal = document.getElementById('settings-modal');
-    const openBtn = document.getElementById('btn-open-settings');
-    const saveBtn = document.getElementById('btn-save-settings');
-    const apiKeyInput = document.getElementById('api-key-input');
-
-    if (openBtn && modal) {
-        openBtn.onclick = () => {
-            apiKeyInput.value = localStorage.getItem('gemini_api_key') || "";
-            modal.classList.add('active');
-        };
-    }
-
-    if (saveBtn) {
-        saveBtn.onclick = () => {
-            const key = apiKeyInput.value.trim();
-            if (key) localStorage.setItem('gemini_api_key', key);
-            else localStorage.removeItem('gemini_api_key');
-            modal.classList.remove('active');
-            showToast('Settings saved successfully.');
-        };
-    }
-}
-
-function initTheme() {
-    const themeBtn = document.getElementById('theme-toggle');
-    const htmlEl = document.documentElement;
-
-    const savedTheme = localStorage.getItem('resume_checker_theme') || 'dark';
-    htmlEl.setAttribute('data-theme', savedTheme);
-
-    if (themeBtn) {
-        themeBtn.onclick = () => {
-            const current = htmlEl.getAttribute('data-theme');
-            const next = current === 'dark' ? 'light' : 'dark';
-            htmlEl.setAttribute('data-theme', next);
-            localStorage.setItem('resume_checker_theme', next);
-        };
-    }
-}
-
 function initTabs() {
-    const tabBtns = document.querySelectorAll('.tab-btn');
-    const tabContents = document.querySelectorAll('.tab-content');
-
-    tabBtns.forEach(btn => {
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.onclick = () => {
-            tabBtns.forEach(b => b.classList.remove('active'));
-            tabContents.forEach(c => c.classList.remove('active'));
-
+            document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+            document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
             btn.classList.add('active');
-            const targetId = btn.getAttribute('data-tab');
-            const targetContent = document.getElementById(targetId);
-            if (targetContent) targetContent.classList.add('active');
+            $(`tab-${btn.dataset.tab}`).classList.add('active');
         };
     });
 }
 
-function initExportReport() {
-    const exportBtn = document.getElementById('btn-export-pdf');
-    if (exportBtn) {
-        exportBtn.onclick = () => window.print();
+function initChat() {
+    const form = $('chat-form');
+    const input = $('chat-input');
+    document.querySelectorAll('.chip-btn').forEach((b) => {
+        b.onclick = () => { input.value = b.dataset.prompt; form.requestSubmit(); };
+    });
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        const q = input.value.trim();
+        if (!q) return;
+        input.value = '';
+        appendMsg(q, 'user');
+        const reply = await buildAssistantReply(q);
+        appendMsg(reply, 'bot');
+    };
+}
+
+function appendMsg(html, kind) {
+    const d = document.createElement('div');
+    d.className = `msg ${kind}`;
+    if (kind === 'user') d.textContent = html;
+    else d.innerHTML = html;
+    const log = $('chat-messages');
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+}
+
+async function buildAssistantReply(q) {
+    const r = state.lastResult;
+    if (!r) return 'Run a resume scan first so I can give tailored feedback!';
+    const apiKey = localStorage.getItem('gemini_api_key');
+    if (apiKey && localStorage.getItem('resume_ai_mode') === 'gemini') {
+        try {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: `You are an expert ATS resume coach. Score: ${r.score}/100. Missing keywords: ${r.missingKeywords.join(', ')}. Weak bullets: ${r.bulletAudit.filter((b) => !b.strong).slice(0, 3).map((b) => b.text).join(' | ')}. Answer concisely:\n${q}` }] }],
+                }),
+            });
+            const data = await resp.json();
+            const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (txt) return esc(txt).replace(/\n/g, '<br>');
+        } catch (_) { /* Fallback gracefully to local engine */ }
+    }
+
+    const ql = q.toLowerCase();
+    if (ql.includes('keyword') || ql.includes('missing')) {
+        return r.missingKeywords.length
+            ? `Your top missing keywords for <strong>${esc(r.roleLabel)}</strong> are: <strong>${esc(r.missingKeywords.slice(0, 6).join(', '))}</strong>. Add the ones you truly have experience with inside your Skills list and 1–2 relevant Experience bullets.`
+            : 'Great work — you matched every tracked keyword for this target!';
+    }
+    if (ql.includes('format') || ql.includes('contact') || ql.includes('parse')) {
+        const warns = r.parseChecks.filter((c) => c.status !== 'pass');
+        return warns.length
+            ? `Formatting items to polish:<br>` + warns.map((w) => `• <strong>${esc(w.title)}:</strong> ${esc(w.note)}`).join('<br>')
+            : 'Every ATS parseability & contact check passed cleanly!';
+    }
+    if (ql.includes('bullet') || ql.includes('weak') || ql.includes('rewrite')) {
+        const weak = r.bulletAudit.find((b) => !b.strong);
+        return weak
+            ? `<strong>Weakest bullet found:</strong><br><em>"${esc(weak.text)}"</em><br><br><strong>How to fix:</strong> ${esc(weak.tip)}`
+            : 'All detected bullets already look strong and quantified!';
+    }
+    if (ql.includes('90') || ql.includes('improve') || ql.includes('score')) {
+        return `Fastest path from <strong>${r.score}</strong> toward 90+:<br>` + r.fixes.slice(0, 4).map((f, i) => `${i + 1}. ${esc(f)}`).join('<br>');
+    }
+    return `Based on your current <strong>${r.score}/100</strong> scan, focus on: <strong>${esc(r.fixes[0] || 'tailoring bullets to the exact job description')}</strong>. Try asking about <em>missing keywords</em>, <em>weakest bullet</em>, or <em>formatting audit</em>.`;
+}
+
+async function runGeminiRewrites(r) {
+    const apiKey = localStorage.getItem('gemini_api_key');
+    const weak = r.bulletAudit.filter((b) => !b.strong).slice(0, 4);
+    if (!apiKey || !weak.length) return toast('No weak bullets to rewrite (or API key missing).');
+    toast('Generating AI bullet rewrites with Gemini...');
+    try {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: `Rewrite each weak resume bullet using strong action verbs and placeholder metrics ([X%]) tailored to "${r.roleLabel}". Keep each bullet concise and ATS-friendly:\n` + weak.map((b, i) => `${i + 1}. ${b.text}`).join('\n') }] }],
+            }),
+        });
+        const data = await resp.json();
+        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response from Gemini.';
+        $('optional-ai-box').style.display = 'block';
+        $('optional-ai-box').textContent = `AI Bullet Rewrites (Gemini):\n\n${txt}`;
+        document.querySelector('.tab-btn[data-tab="overview"]').click();
+        toast('AI rewrites added to Executive Audit!');
+    } catch (e) {
+        toast(`Gemini error: ${e.message}`);
     }
 }
 
-function showToast(msg) {
-    const container = document.getElementById('toast-container');
-    if (!container) return;
+/* --------------------------------------------------------------------------
+   7. Modals, Local History & Exports
+   -------------------------------------------------------------------------- */
+function initModals() {
+    $('btn-open-history').onclick = () => { renderHistoryList(); $('history-modal').classList.add('open'); };
+    $('btn-open-settings').onclick = () => {
+        $('gemini-key-input').value = localStorage.getItem('gemini_api_key') || '';
+        $('ai-mode-select').value = localStorage.getItem('resume_ai_mode') || 'local';
+        $('settings-modal').classList.add('open');
+    };
+    document.querySelectorAll('[data-close]').forEach((b) => {
+        b.onclick = () => $(b.dataset.close).classList.remove('open');
+    });
+    document.querySelectorAll('.modal').forEach((m) => {
+        m.addEventListener('click', (e) => { if (e.target === m) m.classList.remove('open'); });
+    });
+    $('btn-save-settings').onclick = () => {
+        const key = $('gemini-key-input').value.trim();
+        if (key) localStorage.setItem('gemini_api_key', key);
+        else localStorage.removeItem('gemini_api_key');
+        localStorage.setItem('resume_ai_mode', $('ai-mode-select').value);
+        $('settings-modal').classList.remove('open');
+        toast('Settings saved locally!');
+    };
+    $('btn-clear-key').onclick = () => {
+        localStorage.removeItem('gemini_api_key');
+        localStorage.setItem('resume_ai_mode', 'local');
+        $('gemini-key-input').value = '';
+        $('ai-mode-select').value = 'local';
+        toast('API key removed.');
+    };
+    $('btn-clear-history').onclick = () => {
+        state.history = [];
+        localStorage.removeItem('resume_ai_history');
+        renderHistoryList();
+        $('history-count').textContent = '0';
+        toast('History cleared.');
+    };
+}
 
-    const toast = document.createElement('div');
-    toast.className = 'toast';
-    toast.innerHTML = msg;
-    container.appendChild(toast);
+function loadHistory() {
+    try { state.history = JSON.parse(localStorage.getItem('resume_ai_history') || '[]'); }
+    catch { state.history = []; }
+    $('history-count').textContent = String(state.history.length);
+}
 
-    setTimeout(() => {
-        toast.remove();
-    }, 4000);
+function saveHistoryEntry(r) {
+    state.history.unshift({
+        timestamp: r.timestamp, fileName: r.fileName, roleLabel: r.roleLabel,
+        score: r.score, grade: r.grade, matched: r.matchedKeywords.length,
+        total: r.matchedKeywords.length + r.missingKeywords.length,
+    });
+    state.history = state.history.slice(0, 15);
+    localStorage.setItem('resume_ai_history', JSON.stringify(state.history));
+    $('history-count').textContent = String(state.history.length);
+}
+
+function renderHistoryList() {
+    const el = $('history-list');
+    el.innerHTML = state.history.length
+        ? state.history.map((h) => `
+            <div class="history-item">
+                <div>
+                    <strong>${esc(h.fileName)}</strong> — <span class="muted">${esc(h.roleLabel)}</span>
+                    <div class="muted">${new Date(h.timestamp).toLocaleString()} • ${h.matched}/${h.total} keywords</div>
+                </div>
+                <div class="history-score">${h.score} <span class="muted" style="font-size:0.75rem;">(${esc(h.grade)})</span></div>
+            </div>
+        `).join('')
+        : '<div class="muted" style="text-align:center; padding:1.5rem;">No scans yet — your past scores will appear here so you can track improvements.</div>';
+}
+
+function initExports() {
+    $('btn-print-report').onclick = () => window.print();
+    $('btn-export-json').onclick = () => {
+        if (!state.lastResult) return;
+        downloadFile('ats_report.json', JSON.stringify(state.lastResult, null, 2), 'application/json');
+        toast('Downloaded ats_report.json');
+    };
+    $('btn-export-md').onclick = () => {
+        const r = state.lastResult;
+        if (!r) return;
+        const md = [
+            `# ATS Resume Report — ${r.fileName}`,
+            `**Target:** ${r.roleLabel}  `,
+            `**ATS Score:** ${r.score}/100 (Grade ${r.grade} — ${r.verdict})  `,
+            `**Keyword Source:** ${r.kwSource}`,
+            '',
+            '## Category Breakdown',
+            ...r.pillars.map((p) => `- **${p.label} (${p.weight}):** ${p.score}%`),
+            '',
+            '## Matched Keywords',
+            r.matchedKeywords.join(', ') || 'None',
+            '',
+            '## Missing Keywords',
+            r.missingKeywords.join(', ') || 'None',
+            '',
+            '## Priority Fixes',
+            ...r.fixes.map((f) => `- ${f}`),
+        ].join('\n');
+        downloadFile('ats_report.md', md, 'text/markdown');
+        toast('Downloaded ats_report.md');
+    };
+}
+
+function downloadFile(name, content, type) {
+    const blob = new Blob([content], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
