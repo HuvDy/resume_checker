@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="fresherpulse.ai logo">
+  <defs>
+    <linearGradient id="fp-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="52%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="fp-pulse" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#fp-grad)"/>
+  <!-- Subtle resume document silhouette -->
+  <rect x="14" y="11" width="36" height="42" rx="7" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.45)" stroke-width="1.8"/>
+  <!-- Top header lines -->
+  <line x1="21" y1="20" x2="34" y2="20" stroke="rgba(255,255,255,0.85)" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="21" y1="25.5" x2="30" y2="25.5" stroke="rgba(255,255,255,0.48)" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Spark node top right -->
+  <circle cx="42.5" cy="21" r="3" fill="#FDE68A"/>
+  <!-- Rising career pulse waveform -->
+  <path d="M16 39 L23.5 39 L27.5 30 L32.5 44.5 L38 28.5 L42.5 36.5 L48 36.5"
+        fill="none" stroke="url(#fp-pulse)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bottom indicator dot -->
+  <circle cx="48" cy="36.5" r="2.6" fill="#A7F3D0"/>
+</svg>

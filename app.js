@@ -1,5 +1,5 @@
 /* ==========================================================================
-   ResumeAI — Deterministic Client-Side ATS Score Checker Engine
+   fresherpulse.ai — Deterministic Client-Side ATS Score Checker Engine
    100% Free, Unlimited, Zero Server Uploads (PDF / DOCX / TXT / Paste)
    Optional user-supplied Google Gemini API key for AI bullet rewrites.
    ========================================================================== */
@@ -97,17 +97,20 @@ const state = {
     lastResult: null,
     history: [],
     prevScore: null,
+    simulatedKws: new Set(),
 };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
 function toast(msg) {
+    const box = $('toast-container');
+    while (box.children.length >= 2) box.firstChild.remove();
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = msg;
-    $('toast-container').appendChild(el);
-    setTimeout(() => el.remove(), 3200);
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
 }
 
 /* --------------------------------------------------------------------------
@@ -124,20 +127,39 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function initTheme() {
-    const saved = localStorage.getItem('resume_ai_theme') || 'dark';
-    setTheme(saved);
-    $('theme-toggle').onclick = () => {
-        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        setTheme(next);
-        localStorage.setItem('resume_ai_theme', next);
-    };
-}
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const savedPref = localStorage.getItem('fresherpulse_theme_pref')
+        || localStorage.getItem('resume_ai_theme')
+        || 'system';
 
-function setTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    $('theme-toggle').innerHTML = theme === 'dark'
-        ? '<i class="fa-solid fa-sun"></i>'
-        : '<i class="fa-solid fa-moon"></i>';
+    const applyTheme = (pref) => {
+        const resolved = pref === 'system' ? (media.matches ? 'dark' : 'light') : pref;
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.documentElement.setAttribute('data-theme-pref', pref);
+        document.querySelectorAll('.theme-opt').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.themeChoice === pref);
+        });
+    };
+
+    applyTheme(savedPref);
+
+    document.querySelectorAll('.theme-opt').forEach((btn) => {
+        btn.onclick = () => {
+            const pref = btn.dataset.themeChoice;
+            localStorage.setItem('fresherpulse_theme_pref', pref);
+            applyTheme(pref);
+            toast(`Theme set to ${pref === 'system' ? 'System default' : pref.charAt(0).toUpperCase() + pref.slice(1)}`);
+        };
+    });
+
+    // Live-update when the user changes OS theme while on "System"
+    const onSystemChange = () => {
+        if ((localStorage.getItem('fresherpulse_theme_pref') || 'system') === 'system') {
+            applyTheme('system');
+        }
+    };
+    if (media.addEventListener) media.addEventListener('change', onSystemChange);
+    else if (media.addListener) media.addListener(onSystemChange);
 }
 
 function initInputControls() {
@@ -575,8 +597,23 @@ function analyzeResume(text, jdText, preset, jobTitle) {
 /* --------------------------------------------------------------------------
    5. Render Results
    -------------------------------------------------------------------------- */
+function animateScore(target) {
+    const el = $('score-value');
+    const start = 0;
+    const duration = 680;
+    const t0 = performance.now();
+    const tick = (now) => {
+        const p = Math.min((now - t0) / duration, 1);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(start + (target - start) * eased);
+        if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+}
+
 function renderResults(r) {
-    $('score-value').textContent = r.score;
+    state.simulatedKws = new Set();
+    animateScore(r.score);
     $('score-grade').textContent = `Grade ${r.grade}`;
     $('score-verdict').textContent = r.verdict;
     $('score-role-label').textContent = `Target: ${r.roleLabel} • ${r.fileName}`;
@@ -625,20 +662,82 @@ function renderResults(r) {
     $('strengths-count').textContent = r.strengths.length;
     $('fixes-count').textContent = r.fixes.length;
     $('strengths-list').innerHTML = r.strengths.map((s) => `<li><i class="fa-solid fa-check" style="color:var(--emerald); margin-top:3px;"></i><span>${esc(s)}</span></li>`).join('');
-    $('fixes-list').innerHTML = r.fixes.map((f) => `<li><i class="fa-solid fa-circle-exclamation" style="color:var(--amber); margin-top:3px;"></i><span>${esc(f)}</span></li>`).join('');
+    $('fixes-list').innerHTML = r.fixes.length
+        ? r.fixes.map((f, idx) => `
+            <li data-fix-idx="${idx}">
+                <input type="checkbox" class="fix-chk" aria-label="Mark fix done">
+                <span>${esc(f)}</span>
+            </li>
+        `).join('')
+        : '<li><i class="fa-solid fa-sparkles" style="color:var(--emerald); margin-top:3px;"></i><span>Zero critical fixes — ready to apply!</span></li>';
 
-    // Keywords Tab
-    $('tab-kw-badge').textContent = `${r.matchedKeywords.length}/${r.matchedKeywords.length + r.missingKeywords.length}`;
-    $('kw-source-note').innerHTML = `Matched against <strong>${esc(r.kwSource)}</strong> (${r.matchedKeywords.length + r.missingKeywords.length} target terms).`;
+    const updateFixProgress = () => {
+        const chks = [...$('fixes-list').querySelectorAll('.fix-chk')];
+        const done = chks.filter((c) => c.checked).length;
+        const pct = chks.length ? Math.round((done / chks.length) * 100) : 100;
+        $('fix-progress-label').textContent = `${done} / ${chks.length} completed`;
+        $('fix-progress-fill').style.width = `${pct}%`;
+    };
+    $('fixes-list').querySelectorAll('li[data-fix-idx]').forEach((li) => {
+        const chk = li.querySelector('.fix-chk');
+        li.onclick = (e) => {
+            if (e.target !== chk) chk.checked = !chk.checked;
+            li.classList.toggle('done', chk.checked);
+            updateFixProgress();
+        };
+    });
+    updateFixProgress();
+
+    // Keywords Tab + Interactive Live Score Simulator
+    const totalKws = r.matchedKeywords.length + r.missingKeywords.length;
+    const kwPillarBase = r.pillars[0].score;
+    const updateSimReadout = () => {
+        const simCnt = state.simulatedKws.size;
+        const newKwScore = totalKws ? Math.round(((r.matchedKeywords.length + simCnt) / totalKws) * 100) : kwPillarBase;
+        const deltaPts = Math.round((newKwScore - kwPillarBase) * 0.35);
+        const projected = Math.min(100, r.score + deltaPts);
+        const pill = $('sim-score-pill');
+        pill.textContent = simCnt > 0 ? `Projected: ${projected}/100 (+${deltaPts} pts)` : `Current: ${r.score}/100`;
+        pill.className = `sim-pill ${simCnt > 0 ? 'boosted' : ''}`;
+        $('btn-reset-sim').style.display = simCnt > 0 ? 'inline-flex' : 'none';
+    };
+
+    $('tab-kw-badge').textContent = `${r.matchedKeywords.length}/${totalKws}`;
+    $('kw-source-note').innerHTML = `Matched against <strong>${esc(r.kwSource)}</strong> (${totalKws} target terms).`;
     $('matched-count').textContent = r.matchedKeywords.length;
     $('missing-count').textContent = r.missingKeywords.length;
     $('verbs-count').textContent = r.foundVerbs.length;
     $('buzz-count').textContent = r.weakFound.length;
 
     $('matched-chips').innerHTML = r.matchedKeywords.map((k) => `<span class="chip ok">✓ ${esc(k)}</span>`).join('') || '<span class="muted">None matched yet.</span>';
-    $('missing-chips').innerHTML = r.missingKeywords.map((k) => `<span class="chip miss">+ ${esc(k)}</span>`).join('') || '<span class="muted">Zero missing target keywords!</span>';
+    $('missing-chips').innerHTML = r.missingKeywords.map((k) => `<button type="button" class="chip miss" data-sim-kw="${esc(k)}" title="Click to simulate adding this keyword">+ ${esc(k)}</button>`).join('') || '<span class="muted">Zero missing target keywords!</span>';
     $('verb-chips').innerHTML = r.foundVerbs.map((v) => `<span class="chip verb">${esc(v)}</span>`).join('') || '<span class="muted">Add stronger opening verbs.</span>';
     $('buzz-chips').innerHTML = r.weakFound.map((b) => `<span class="chip warn">⚠ ${esc(b)}</span>`).join('') || '<span class="muted">Clean — no weak clichés detected!</span>';
+
+    $('missing-chips').querySelectorAll('[data-sim-kw]').forEach((btn) => {
+        btn.onclick = () => {
+            const kw = btn.dataset.simKw;
+            if (state.simulatedKws.has(kw)) {
+                state.simulatedKws.delete(kw);
+                btn.classList.remove('simulated');
+                btn.textContent = `+ ${kw}`;
+            } else {
+                state.simulatedKws.add(kw);
+                btn.classList.add('simulated');
+                btn.textContent = `✓ ${kw}`;
+            }
+            updateSimReadout();
+        };
+    });
+    $('btn-reset-sim').onclick = () => {
+        state.simulatedKws.clear();
+        $('missing-chips').querySelectorAll('[data-sim-kw]').forEach((b) => {
+            b.classList.remove('simulated');
+            b.textContent = `+ ${b.dataset.simKw}`;
+        });
+        updateSimReadout();
+    };
+    updateSimReadout();
 
     $('btn-copy-missing').onclick = () => {
         navigator.clipboard.writeText(r.missingKeywords.join(', '));
@@ -659,11 +758,14 @@ function renderResults(r) {
         </div>
     `).join('');
 
-    // Bullet Audit Tab (real extracted bullets!)
+    // Bullet Audit Tab (real extracted bullets with copyable guidance!)
     $('bullet-audit-list').innerHTML = r.bulletAudit.length
-        ? r.bulletAudit.map((b) => `
+        ? r.bulletAudit.map((b, i) => `
             <div class="bullet-card ${b.strong ? 'strong' : ''}">
-                <div class="bullet-orig">${esc(b.text)}</div>
+                <div class="bullet-head-row">
+                    <div class="bullet-orig">${esc(b.text)}</div>
+                    <button type="button" class="btn btn-ghost btn-xs" data-copy-bullet="${i}" title="Copy bullet + suggestion"><i class="fa-solid fa-copy"></i></button>
+                </div>
                 <div class="bullet-tags">
                     ${b.strong
                         ? '<span class="status-badge pass">STRONG BULLET</span>'
@@ -673,6 +775,13 @@ function renderResults(r) {
             </div>
         `).join('')
         : '<div class="muted">No bullet lines detected — format experience highlights with leading bullets (<code>-</code> or <code>•</code>) for optimal ATS readability.</div>';
+    $('bullet-audit-list').querySelectorAll('[data-copy-bullet]').forEach((btn) => {
+        btn.onclick = () => {
+            const b = r.bulletAudit[Number(btn.dataset.copyBullet)];
+            navigator.clipboard.writeText(`${b.text}\nTip: ${b.tip}`);
+            toast('Copied bullet & improvement tip!');
+        };
+    });
 
     // Optional Gemini Rewrite Button
     const hasGemini = Boolean(localStorage.getItem('gemini_api_key')) && localStorage.getItem('resume_ai_mode') === 'gemini';
@@ -880,14 +989,14 @@ function initExports() {
     $('btn-print-report').onclick = () => window.print();
     $('btn-export-json').onclick = () => {
         if (!state.lastResult) return;
-        downloadFile('ats_report.json', JSON.stringify(state.lastResult, null, 2), 'application/json');
-        toast('Downloaded ats_report.json');
+        downloadFile('fresherpulse_ats_report.json', JSON.stringify(state.lastResult, null, 2), 'application/json');
+        toast('Downloaded fresherpulse_ats_report.json');
     };
     $('btn-export-md').onclick = () => {
         const r = state.lastResult;
         if (!r) return;
         const md = [
-            `# ATS Resume Report — ${r.fileName}`,
+            `# fresherpulse.ai ATS Report — ${r.fileName}`,
             `**Target:** ${r.roleLabel}  `,
             `**ATS Score:** ${r.score}/100 (Grade ${r.grade} — ${r.verdict})  `,
             `**Keyword Source:** ${r.kwSource}`,
@@ -904,8 +1013,8 @@ function initExports() {
             '## Priority Fixes',
             ...r.fixes.map((f) => `- ${f}`),
         ].join('\n');
-        downloadFile('ats_report.md', md, 'text/markdown');
-        toast('Downloaded ats_report.md');
+        downloadFile('fresherpulse_ats_report.md', md, 'text/markdown');
+        toast('Downloaded fresherpulse_ats_report.md');
     };
 }
 
